@@ -296,64 +296,110 @@
         </div>
     </div>
 
-    <!-- Section 4: Interactive Ask AI Hardware Specialist -->
-    <div class="content-card section-card ai-qa-card">
-        <div class="card-header">
+    <!-- Section 4: Enterprise Hardware & Diagnostic AI Chatbot -->
+    <div class="content-card section-card ai-qa-card ai-chat-card" id="ai-section">
+        <div class="card-header chat-card-header">
             <div class="card-title-group">
                 <h2 class="card-title">
-                    <span class="ai-sparkle-icon">💬</span> Ask NVIDIA Nemotron Infrastructure AI
+                    <span class="ai-sparkle-icon">💬</span> Ask NVIDIA Nemotron Infrastructure AI &bull; Hardware Specialist
                 </h2>
-                <span class="badge badge-ai">Interactive Diagnostic Assistant</span>
+                <span class="badge badge-ai">Multi-Turn Diagnostic Chat</span>
+                <span class="chat-model-tag">
+                    <span class="chat-pulse-dot"></span>
+                    <span id="chat-model-name">{{ ai_insights.model.split('/')[-1] if ai_insights and ai_insights.model else 'mistral-nemotron' }}</span>
+                </span>
+            </div>
+            <div class="chat-header-controls">
+                <!-- Scope Filter Dropdown -->
+                <div class="chat-scope-wrapper">
+                    <label for="chat-system-scope" class="chat-scope-label">Diagnostic Scope:</label>
+                    <select id="chat-system-scope" class="chat-scope-select" onchange="onScopeChange()">
+                        <option value="ALL" selected>🌐 Entire Monitored Fleet</option>
+                        {% if systems_list %}
+                            <optgroup label="Specific Monitored Systems">
+                            {% for sys_name in systems_list %}
+                                <option value="{{ sys_name }}">🖥️ {{ sys_name }}</option>
+                            {% endfor %}
+                            </optgroup>
+                        {% endif %}
+                    </select>
+                </div>
+
+                <div class="chat-btn-group">
+                    <button class="btn btn-secondary btn-sm" type="button" onclick="exportChatTranscript()" title="Download conversation transcript">
+                        <span>📥</span> Export
+                    </button>
+                    <button class="btn btn-secondary btn-sm btn-clear-chat" type="button" onclick="clearChatHistory()" title="Reset chat history">
+                        <span>🗑️</span> Clear
+                    </button>
+                </div>
             </div>
         </div>
 
-        <div class="ai-qa-container">
-            <div class="ai-qa-intro">
-                Query hardware risks, upgrade ROI, drive expansion timelines, or specific PC reliability vectors:
+        <div class="ai-chat-body">
+            <!-- Messages Viewport -->
+            <div class="chat-messages-container" id="chat-messages-container">
+                <!-- Initial Greeting Bubble -->
+                <div class="chat-message assistant" id="chat-welcome-msg">
+                    <div class="chat-avatar">
+                        <span class="avatar-icon">🧠</span>
+                    </div>
+                    <div class="chat-content-wrap">
+                        <div class="chat-meta">
+                            <span class="chat-sender">NVIDIA Nemotron AI</span>
+                            <span class="chat-time" id="welcome-time">Just now</span>
+                        </div>
+                        <div class="chat-bubble">
+                            <p>Hello! I am your <strong>Enterprise Hardware & Diagnostic AI Specialist</strong> powered by NVIDIA NIM & Mistral-Nemotron.</p>
+                            <p>I have live visibility into <strong>{{ at_risk_systems|length }} at-risk systems</strong>, <strong>{{ runway_projections.critical_count + runway_projections.warning_count }} drive capacity alerts</strong>, and recorded hardware changes across the fleet.</p>
+                            <p>How can I assist you today? You can select a quick diagnostic prompt below or ask about any workstation, drive partition, or upgrade path.</p>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- Suggestion Chips -->
-            <div class="qa-chips">
-                <button class="qa-chip"
-                    onclick="setQuickQuestion('Which system is at greatest risk of hardware or storage failure and why?')">
+            <!-- Suggestion Chips Bar -->
+            <div class="chat-quick-chips">
+                <span class="quick-chips-label">Quick Prompts:</span>
+                <button type="button" class="qa-chip" onclick="handleQuickChip('Which system is at greatest risk of hardware or storage failure and why?')">
                     🚨 Highest failure risk?
                 </button>
-                <button class="qa-chip"
-                    onclick="setQuickQuestion('Which computers need an urgent RAM or CPU upgrade to meet enterprise standards?')">
+                <button type="button" class="qa-chip" onclick="handleQuickChip('Which computers need an urgent RAM or CPU upgrade to meet enterprise standards?')">
                     ⚡ RAM/CPU upgrade candidates?
                 </button>
                 {% if at_risk_systems and at_risk_systems|length > 0 %}
-                <button class="qa-chip"
-                    onclick="setQuickQuestion('What is the projected storage exhaustion timeline for {{ at_risk_systems[0].computer_name }}?')">
+                <button type="button" class="qa-chip" onclick="handleQuickChip('What is the projected storage exhaustion timeline for {{ at_risk_systems[0].computer_name }}?')">
                     💾 {{ at_risk_systems[0].computer_name }} storage timeline?
                 </button>
                 {% else %}
-                <button class="qa-chip"
-                    onclick="setQuickQuestion('What are the storage exhaustion timelines across monitored systems?')">
+                <button type="button" class="qa-chip" onclick="handleQuickChip('What are the storage exhaustion timelines across monitored systems?')">
                     💾 Storage exhaustion timelines?
                 </button>
                 {% endif %}
-                <button class="qa-chip"
-                    onclick="setQuickQuestion('Generate a 3-point action plan for the IT team to prevent outages this month.')">
+                <button type="button" class="qa-chip" onclick="handleQuickChip('Generate a 3-point action plan for the IT team to prevent outages this month.')">
                     🎯 3-Point preventative plan?
+                </button>
+                <button type="button" class="qa-chip" onclick="handleQuickChip('Explain the top failure vectors currently threatening our hardware fleet.')">
+                    🔍 Failure vectors breakdown?
                 </button>
             </div>
 
-            <form id="ai-ask-form" onsubmit="submitAIQuestion(event)">
-                <div class="qa-input-wrapper">
-                    <input type="text" id="ai-question-input" class="qa-input"
-                        placeholder="Type your infrastructure question (e.g. Which drive will fail first?)..." required>
-                    <button type="submit" class="btn btn-ai-primary" id="btn-ask-submit">
-                        <span id="ask-btn-text">Ask AI</span>
-                        <span class="btn-spinner" id="ask-spinner" style="display:none;">⏳</span>
+            <!-- Chat Input Area -->
+            <form id="ai-chat-form" class="chat-input-form" onsubmit="submitChatMessage(event)">
+                <div class="chat-input-wrapper">
+                    <div class="chat-scope-badge" id="chat-scope-indicator">
+                        <span class="scope-icon">🌐</span> <span id="scope-badge-text">Fleet</span>
+                    </div>
+                    <textarea id="chat-input-field" class="chat-input"
+                        placeholder="Type your hardware or infrastructure question (e.g. Which drive will fail first?)... Press Enter to send"
+                        rows="1" onkeydown="handleChatInputKeydown(event)"></textarea>
+                    <button type="submit" class="btn btn-ai-primary btn-chat-send" id="btn-chat-send">
+                        <span id="chat-send-text">Send</span>
+                        <span class="btn-spinner" id="chat-send-spinner" style="display:none;">⏳</span>
+                        <span class="send-arrow-icon" id="chat-send-arrow">➤</span>
                     </button>
                 </div>
             </form>
-
-            <div class="qa-response-area" id="qa-response-area" style="display:none;">
-                <div class="qa-question-echo" id="qa-question-echo"></div>
-                <div class="qa-answer-box" id="qa-answer-box"></div>
-            </div>
         </div>
     </div>
 </div>
@@ -371,6 +417,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         initPredictiveCharts(initialHealthTimeline, initialRunway);
         renderInitialMarkdown();
+        initHardwareChat();
     });
 </script>
 {% endblock %}

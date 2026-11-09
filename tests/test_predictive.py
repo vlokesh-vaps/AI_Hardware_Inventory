@@ -210,3 +210,81 @@ def test_ai_insight_service_mock_success(mock_inventory, mock_monitoring, tmp_pa
 
         assert insights["content"] == "### 1. 🛡️ Executive Threat\nFleet is operating smoothly."
         assert insights["model"] == "mistralai/mistral-nemotron"
+
+
+def test_chat_hardware_assistant_mock_success(mock_inventory, mock_monitoring, tmp_path, monkeypatch):
+    """Verifies chat_hardware_assistant properly delegates multi-turn messages to OpenAI client."""
+    monkeypatch.setattr("services.ai_insight_service.DATA_DIR", tmp_path)
+    mock_inventory.get_latest_snapshot.return_value = {
+        "asset": {"computer_name": "2F-S03", "model": "OptiPlex 7050"},
+        "total_ram_gb": 16.0
+    }
+    ai_service = AIInsightService(
+        api_key="test-key",
+        inventory_service=mock_inventory,
+        monitoring_service=mock_monitoring
+    )
+
+    fake_response = MagicMock()
+    fake_choice = MagicMock()
+    fake_choice.message.content = "Recommendation: Upgrade RAM on 2F-S03 to 32 GB."
+    fake_response.choices = [fake_choice]
+
+    with patch.object(ai_service, "_get_client") as mock_get_client:
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.return_value = fake_response
+        mock_get_client.return_value = mock_client
+
+        result = ai_service.chat_hardware_assistant(
+            messages=[
+                {"role": "user", "content": "How do I optimize 2F-S03?"}
+            ],
+            system_context_filter="2F-S03"
+        )
+
+        assert result["success"] is True
+        assert result["message"]["role"] == "assistant"
+        assert "Upgrade RAM on 2F-S03" in result["message"]["content"]
+        assert result["model"] == "mistralai/mistral-nemotron"
+
+
+def test_chat_hardware_assistant_fallback_when_api_fails(mock_inventory, mock_monitoring, tmp_path, monkeypatch):
+    """Verifies intelligent fallback is produced when upstream NIM client errors."""
+    monkeypatch.setattr("services.ai_insight_service.DATA_DIR", tmp_path)
+    ai_service = AIInsightService(
+        api_key="test-key",
+        inventory_service=mock_inventory,
+        monitoring_service=mock_monitoring
+    )
+
+    with patch.object(ai_service, "_get_client") as mock_get_client:
+        mock_client = MagicMock()
+        mock_client.chat.completions.create.side_effect = ConnectionError("NIM endpoint unreachable")
+        mock_get_client.return_value = mock_client
+
+        result = ai_service.chat_hardware_assistant(
+            messages=[
+                {"role": "user", "content": "Which drives are in danger of filling up?"}
+            ]
+        )
+
+        assert result["success"] is True
+        assert result["message"]["role"] == "assistant"
+        assert "Heuristic Fallback" in result["model"]
+        assert len(result["message"]["content"]) > 10
+
+
+def test_chat_hardware_assistant_empty_messages(mock_inventory, mock_monitoring, tmp_path, monkeypatch):
+    """Verifies rejection of invalid or empty messages payloads."""
+    monkeypatch.setattr("services.ai_insight_service.DATA_DIR", tmp_path)
+    ai_service = AIInsightService(
+        api_key="test-key",
+        inventory_service=mock_inventory,
+        monitoring_service=mock_monitoring
+    )
+
+    res_empty = ai_service.chat_hardware_assistant(messages=[])
+    assert res_empty["success"] is False
+
+    res_none = ai_service.chat_hardware_assistant(messages=None)
+    assert res_none["success"] is False

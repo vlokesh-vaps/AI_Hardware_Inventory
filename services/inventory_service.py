@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
 from config import (
+    DATA_DIR,
     RAW_DIR,
     SNAPSHOTS_DIR,
     NORMALIZED_DIR,
@@ -31,6 +32,13 @@ class InventoryService:
         self.normalizer = DataNormalizer()
         self.change_detector = HardwareChangeDetector()
         self.health_service = HealthService()
+        self.ensure_directories()
+
+    @staticmethod
+    def ensure_directories() -> None:
+        """Ensures all application data directories exist dynamically on disk."""
+        for d in [DATA_DIR, RAW_DIR, SNAPSHOTS_DIR, NORMALIZED_DIR, CHANGES_DIR]:
+            d.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def _sanitize_filename(name: str) -> str:
@@ -91,6 +99,9 @@ class InventoryService:
         sanitized_comp = self._sanitize_filename(comp_name)
         sanitized_date = self._sanitize_filename(report_date if report_date != "N/A" else Path(filename).stem)
 
+        # Ensure data directory tree exists
+        self.ensure_directories()
+
         comp_snapshots_dir = SNAPSHOTS_DIR / sanitized_comp
         comp_snapshots_dir.mkdir(parents=True, exist_ok=True)
 
@@ -117,11 +128,13 @@ class InventoryService:
 
         # Save raw TXT file copy
         if raw_content:
+            RAW_DIR.mkdir(parents=True, exist_ok=True)
             raw_target = RAW_DIR / f"{sanitized_comp}_{sanitized_date}.txt"
             with open(raw_target, "w", encoding="utf-8") as f:
                 f.write(raw_content)
 
         # Update latest normalized record
+        NORMALIZED_DIR.mkdir(parents=True, exist_ok=True)
         normalized_file = NORMALIZED_DIR / f"{sanitized_comp}.json"
         with open(normalized_file, "w", encoding="utf-8") as f:
             json.dump(normalized_data, f, indent=2)
@@ -131,6 +144,7 @@ class InventoryService:
 
     def _save_changes(self, computer_name: str, new_changes: List[Dict[str, Any]]) -> None:
         """Appends newly detected changes to PC-specific and global changes log."""
+        CHANGES_DIR.mkdir(parents=True, exist_ok=True)
         sanitized_comp = self._sanitize_filename(computer_name)
         comp_changes_file = CHANGES_DIR / f"{sanitized_comp}_changes.json"
         global_changes_file = CHANGES_DIR / "all_changes.json"
@@ -326,6 +340,9 @@ class InventoryService:
         storage_alerts = len(self.get_storage_alerts())
         health_percent = round((healthy / total_assets * 100), 1) if total_assets > 0 else 0.0
 
+        # Unique systems with recorded hardware changes
+        changed_systems = len({c.get("computer_name") for c in changes if c.get("computer_name")})
+
         return {
             "total_assets": total_assets,
             "healthy": healthy,
@@ -334,6 +351,8 @@ class InventoryService:
             "unknown": unknown,
             "health_percent": health_percent,
             "hardware_changes": len(changes),
+            "detected_events": len(changes),
+            "changed_systems": changed_systems,
             "storage_alerts": storage_alerts,
             "upgrade_required": upgrade_count
         }

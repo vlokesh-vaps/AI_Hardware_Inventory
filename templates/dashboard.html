@@ -1,4 +1,4 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
 {% block title %}Dashboard | Hardware Inventory{% endblock %}
 
@@ -43,11 +43,14 @@
             <div class="kpi-subtext">Action required</div>
         </div>
         <div class="kpi-card kpi-changes" id="kpi-changes">
-            <div class="kpi-label">Hardware Changes</div>
+            <div class="kpi-label">Computer System Changes</div>
             <div class="kpi-value">
-                <a href="{{ url_for('changes') }}" class="kpi-link">{{ kpis.hardware_changes }}</a>
+                <a href="{{ url_for('changes') }}" class="kpi-link" title="View systems with hardware changes">{{ kpis.changed_systems }}</a>
             </div>
-            <div class="kpi-subtext">Detected events</div>
+            <div class="kpi-subtext">
+                <span>Detected events</span>
+                <a href="{{ url_for('changes') }}" class="kpi-event-badge" title="View {{ kpis.hardware_changes }} detected events">[{{ kpis.hardware_changes }}]</a>
+            </div>
         </div>
         <div class="kpi-card kpi-storage" id="kpi-storage">
             <div class="kpi-label">Storage Alerts</div>

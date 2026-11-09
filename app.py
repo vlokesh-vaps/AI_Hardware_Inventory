@@ -224,7 +224,13 @@ def create_app() -> Flask:
         }
 
         changes_list = inventory_service.get_changes(filters)
-        return render_template("changes.html", changes=changes_list, filters=filters)
+        unique_systems_count = len({c.get("computer_name") for c in changes_list if c.get("computer_name")})
+        return render_template(
+            "changes.html",
+            changes=changes_list,
+            filters=filters,
+            unique_systems_count=unique_systems_count
+        )
 
     @app.route("/alerts")
     def alerts():
@@ -273,6 +279,7 @@ def create_app() -> Flask:
                     continue
 
                 # Save copy to uploads/
+                UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
                 temp_path = UPLOADS_DIR / filename
                 with open(temp_path, "w", encoding="utf-8") as f:
                     f.write(content)
@@ -347,13 +354,16 @@ def create_app() -> Flask:
             health_timeline = predictive_service.get_health_status_over_time()
             runway_projections = predictive_service.get_storage_runway_projections()
             ai_insights = ai_insight_service.generate_fleet_insights(force_refresh=False)
+            assets = inventory_service.get_assets()
+            systems_list = sorted(list({a.get("asset", {}).get("computer_name") for a in assets if a.get("asset", {}).get("computer_name")}))
 
             return render_template(
                 "predictive.html",
                 at_risk_systems=at_risk_systems,
                 health_timeline=health_timeline,
                 runway_projections=runway_projections,
-                ai_insights=ai_insights
+                ai_insights=ai_insights,
+                systems_list=systems_list
             )
         except Exception as e:
             error_logger.exception("Error rendering predictive dashboard")
@@ -363,7 +373,8 @@ def create_app() -> Flask:
                 at_risk_systems=[],
                 health_timeline={"dates": [], "healthy_series": [], "warning_series": [], "critical_series": [], "unknown_series": [], "timeline": []},
                 runway_projections={"critical_count": 0, "warning_count": 0, "total_monitored_drives": 0, "projections": []},
-                ai_insights={"content": "AI Insights are currently compiling or temporarily unavailable.", "model": "N/A", "generated_at": "N/A"}
+                ai_insights={"content": "AI Insights are currently compiling or temporarily unavailable.", "model": "N/A", "generated_at": "N/A"},
+                systems_list=[]
             )
 
     @app.route("/reports")
@@ -489,7 +500,12 @@ def create_app() -> Flask:
             "date": request.args.get("date", "").strip()
         }
         changes_list = inventory_service.get_changes(filters)
-        return jsonify({"count": len(changes_list), "changes": changes_list})
+        unique_systems_count = len({c.get("computer_name") for c in changes_list if c.get("computer_name")})
+        return jsonify({
+            "count": len(changes_list),
+            "changes": changes_list,
+            "systems_count": unique_systems_count
+        })
 
     @app.route("/api/alerts", methods=["GET"])
     def api_alerts():
@@ -714,6 +730,32 @@ def create_app() -> Flask:
         except Exception as e:
             ai_logger.exception("Error in /api/ai/ask")
             return jsonify({"error": str(e)}), 500
+
+    @app.route("/api/ai/chat", methods=["POST"])
+    def api_ai_chat():
+        """
+        Multi-turn conversational hardware diagnostics and IT engineering chat
+        powered by NVIDIA NIM Mistral-Nemotron with local heuristic fallbacks.
+        """
+        try:
+            payload = request.get_json(silent=True) or {}
+            messages = payload.get("messages", [])
+            system_filter = payload.get("system", "").strip() or None
+
+            if not messages or not isinstance(messages, list):
+                return jsonify({"error": "A valid non-empty 'messages' list is required.", "code": "INVALID_MESSAGES"}), 400
+
+            result = ai_insight_service.chat_hardware_assistant(
+                messages=messages,
+                system_context_filter=system_filter
+            )
+            if not result.get("success", False) and "error" in result:
+                return jsonify(result), 400
+
+            return jsonify(result)
+        except Exception as e:
+            ai_logger.exception("Error in /api/ai/chat")
+            return jsonify({"error": str(e), "success": False}), 500
 
     # -------------------------------------------------------------
     # ERROR HANDLERS

@@ -261,71 +261,400 @@ function copyAIReport() {
 }
 
 /**
- * Pre-fills question input from recommendation chips.
+ * Pre-fills question input from recommendation chips (Legacy alias).
  */
 function setQuickQuestion(q) {
-    const input = document.getElementById('ai-question-input');
-    if (input) {
-        input.value = q;
-        input.focus();
+    handleQuickChip(q);
+}
+
+/**
+ * Submits question to AI (Legacy alias).
+ */
+function submitAIQuestion(e) {
+    if (e) e.preventDefault();
+    const input = document.getElementById('chat-input-field') || document.getElementById('ai-question-input');
+    if (input && input.value.trim()) {
+        sendChatMessage(input.value.trim());
+    }
+}
+
+/* ==========================================================================
+   MULTI-TURN HARDWARE DIAGNOSTIC CHATBOT CONTROLLER
+   ========================================================================== */
+
+let chatHistory = [];
+const CHAT_STORAGE_KEY = 'hw_diagnostic_chat_history';
+
+/**
+ * Initializes the Hardware AI Chatbot on DOM load.
+ */
+function initHardwareChat() {
+    const container = document.getElementById('chat-messages-container');
+    const input = document.getElementById('chat-input-field');
+    const welcomeTime = document.getElementById('welcome-time');
+
+    if (!container) return;
+
+    if (welcomeTime) {
+        welcomeTime.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // Load persisted session messages if any
+    try {
+        const saved = sessionStorage.getItem(CHAT_STORAGE_KEY);
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                chatHistory = parsed;
+                // Render saved messages
+                chatHistory.forEach((msg, idx) => {
+                    appendChatBubbleToDOM(msg.role, msg.content, msg.timestamp || 'Recent', false, idx);
+                });
+                scrollChatToBottom();
+            }
+        }
+    } catch (e) {
+        console.warn('Could not restore chat history from session:', e);
+    }
+
+    // Auto-focus input on navigation to anchor
+    if (window.location.hash === '#ai-section' && input) {
+        setTimeout(() => {
+            input.focus();
+            const aiSec = document.getElementById('ai-section');
+            if (aiSec) aiSec.scrollIntoView({ behavior: 'smooth' });
+        }, 300);
     }
 }
 
 /**
- * Submits an ad-hoc question to NVIDIA Nemotron.
+ * Handles target system scope filter dropdown changes.
  */
-async function submitAIQuestion(e) {
+function onScopeChange() {
+    const select = document.getElementById('chat-system-scope');
+    const badgeText = document.getElementById('scope-badge-text');
+    if (!select || !badgeText) return;
+
+    const val = select.value;
+    if (val === 'ALL') {
+        badgeText.textContent = 'Fleet';
+    } else {
+        badgeText.textContent = val;
+    }
+}
+
+/**
+ * Handles keydown on the chat textarea (Enter to send, Shift+Enter for newline).
+ */
+function handleChatInputKeydown(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitChatMessage(e);
+    }
+}
+
+/**
+ * Handles quick suggestion chips: sets text and automatically sends the query.
+ */
+function handleQuickChip(promptText) {
+    if (!promptText) return;
+    const input = document.getElementById('chat-input-field');
+    if (input) {
+        input.value = promptText;
+        sendChatMessage(promptText);
+    }
+}
+
+/**
+ * Submits user chat message from form.
+ */
+function submitChatMessage(e) {
     if (e) e.preventDefault();
-
-    const input = document.getElementById('ai-question-input');
-    const submitBtn = document.getElementById('btn-ask-submit');
-    const spinner = document.getElementById('ask-spinner');
-    const btnText = document.getElementById('ask-btn-text');
-    const responseArea = document.getElementById('qa-response-area');
-    const questionEcho = document.getElementById('qa-question-echo');
-    const answerBox = document.getElementById('qa-answer-box');
-
+    const input = document.getElementById('chat-input-field');
     if (!input || !input.value.trim()) return;
-    const question = input.value.trim();
 
-    if (submitBtn) submitBtn.disabled = true;
-    if (spinner) spinner.style.display = 'inline-block';
-    if (btnText) btnText.textContent = 'Consulting AI...';
+    const text = input.value.trim();
+    input.value = '';
+    sendChatMessage(text);
+}
 
-    if (responseArea) responseArea.style.display = 'block';
-    if (questionEcho) questionEcho.textContent = `Q: ${question}`;
-    if (answerBox) answerBox.innerHTML = '<div class="ai-typing"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span> Analyzing fleet telemetry...</div>';
+/**
+ * Sends a message into the conversation thread, calls /api/ai/chat, and renders assistant response.
+ */
+async function sendChatMessage(userText) {
+    const container = document.getElementById('chat-messages-container');
+    const input = document.getElementById('chat-input-field');
+    const sendBtn = document.getElementById('btn-chat-send');
+    const sendText = document.getElementById('chat-send-text');
+    const sendSpinner = document.getElementById('chat-send-spinner');
+    const sendArrow = document.getElementById('chat-send-arrow');
+    const scopeSelect = document.getElementById('chat-system-scope');
+
+    if (!userText || !container) return;
+
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    // 1. Append user message to DOM and memory
+    const userMsg = { role: 'user', content: userText, timestamp: timeStr };
+    chatHistory.push(userMsg);
+    saveChatToSession();
+    appendChatBubbleToDOM('user', userText, timeStr);
+    scrollChatToBottom();
+
+    // 2. Set UI loading state
+    if (sendBtn) sendBtn.disabled = true;
+    if (input) input.disabled = true;
+    if (sendText) sendText.textContent = 'Analyzing...';
+    if (sendSpinner) sendSpinner.style.display = 'inline-block';
+    if (sendArrow) sendArrow.style.display = 'none';
+
+    // 3. Show typing indicator bubble
+    const typingId = 'typing-indicator-' + Date.now();
+    showTypingIndicator(typingId);
+    scrollChatToBottom();
+
+    const selectedScope = scopeSelect ? scopeSelect.value : 'ALL';
+    const systemFilter = selectedScope !== 'ALL' ? selectedScope : null;
 
     try {
-        const resp = await fetch('/api/ai/ask', {
+        const payload = {
+            messages: chatHistory.map(m => ({ role: m.role, content: m.content })),
+            system: systemFilter
+        };
+
+        const resp = await fetch('/api/ai/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question: question })
+            body: JSON.stringify(payload)
         });
 
+        removeTypingIndicator(typingId);
+
         if (!resp.ok) {
-            throw new Error(`Server returned HTTP ${resp.status}`);
+            const errData = await resp.json().catch(() => ({}));
+            throw new Error(errData.error || `Server responded with HTTP ${resp.status}`);
         }
 
-        const result = await resp.json();
-        const answerMarkdown = result.answer || 'No response returned.';
+        const data = await resp.json();
+        const assistantReply = data.message ? data.message.content : (data.answer || 'No response returned.');
+        const modelName = data.model || 'mistral-nemotron';
 
-        if (answerBox) {
-            if (typeof marked !== 'undefined') {
-                answerBox.innerHTML = marked.parse(answerMarkdown);
-            } else {
-                answerBox.textContent = answerMarkdown;
-            }
+        // Update model tag in header
+        const modelTag = document.getElementById('chat-model-name');
+        if (modelTag) {
+            const shortName = modelName.includes('/') ? modelName.split('/').pop() : modelName;
+            modelTag.textContent = shortName;
         }
+
+        const replyTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const assistantMsg = { role: 'assistant', content: assistantReply, timestamp: replyTime };
+        chatHistory.push(assistantMsg);
+        saveChatToSession();
+
+        appendChatBubbleToDOM('assistant', assistantReply, replyTime, true, chatHistory.length - 1);
+        scrollChatToBottom();
 
     } catch (err) {
-        console.error('Ask AI failed:', err);
-        if (answerBox) {
-            answerBox.innerHTML = `<div class="text-danger">⚠️ Request error: ${err.message}. Please verify connectivity.</div>`;
-        }
+        console.error('Chat error:', err);
+        removeTypingIndicator(typingId);
+        const errMsg = `⚠️ **Diagnostic Service Notice**: Could not complete query (${err.message}). Please verify network connectivity or retry.`;
+        appendChatBubbleToDOM('assistant', errMsg, timeStr, false);
+        scrollChatToBottom();
     } finally {
-        if (submitBtn) submitBtn.disabled = false;
-        if (spinner) spinner.style.display = 'none';
-        if (btnText) btnText.textContent = 'Ask AI';
+        if (sendBtn) sendBtn.disabled = false;
+        if (input) {
+            input.disabled = false;
+            input.focus();
+        }
+        if (sendText) sendText.textContent = 'Send';
+        if (sendSpinner) sendSpinner.style.display = 'none';
+        if (sendArrow) sendArrow.style.display = 'inline-block';
     }
+}
+
+/**
+ * Appends a formatted chat bubble to the message viewport.
+ */
+function appendChatBubbleToDOM(role, content, timeStr, isMarkdown = true, msgIndex = null) {
+    const container = document.getElementById('chat-messages-container');
+    if (!container) return;
+
+    const row = document.createElement('div');
+    row.className = `chat-message ${role}`;
+    if (msgIndex !== null) {
+        row.setAttribute('data-msg-index', msgIndex);
+    }
+
+    const avatar = document.createElement('div');
+    avatar.className = 'chat-avatar';
+    avatar.innerHTML = role === 'user' ? '<span class="avatar-icon">👤</span>' : '<span class="avatar-icon">🧠</span>';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'chat-content-wrap';
+
+    const meta = document.createElement('div');
+    meta.className = 'chat-meta';
+    const sender = document.createElement('span');
+    sender.className = 'chat-sender';
+    sender.textContent = role === 'user' ? 'You' : 'NVIDIA Nemotron AI';
+    const time = document.createElement('span');
+    time.className = 'chat-time';
+    time.textContent = timeStr;
+    meta.appendChild(sender);
+    meta.appendChild(time);
+
+    // Copy action for assistant responses
+    if (role === 'assistant') {
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'btn-copy-bubble';
+        copyBtn.type = 'button';
+        copyBtn.title = 'Copy response text';
+        copyBtn.innerHTML = '📋 Copy';
+        copyBtn.onclick = function() {
+            navigator.clipboard.writeText(content).then(() => {
+                copyBtn.innerHTML = '✓ Copied';
+                setTimeout(() => { copyBtn.innerHTML = '📋 Copy'; }, 2000);
+            }).catch(e => console.warn('Copy failed:', e));
+        };
+        meta.appendChild(copyBtn);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-bubble';
+
+    if (role === 'assistant' && typeof marked !== 'undefined') {
+        bubble.innerHTML = marked.parse(content);
+    } else if (role === 'assistant') {
+        bubble.textContent = content;
+    } else {
+        // User text is sanitized via textContent
+        bubble.textContent = content;
+    }
+
+    wrap.appendChild(meta);
+    wrap.appendChild(bubble);
+    row.appendChild(avatar);
+    row.appendChild(wrap);
+
+    container.appendChild(row);
+}
+
+/**
+ * Displays an animated typing indicator bubble.
+ */
+function showTypingIndicator(id) {
+    const container = document.getElementById('chat-messages-container');
+    if (!container) return;
+
+    const row = document.createElement('div');
+    row.className = 'chat-message assistant typing-row';
+    row.id = id;
+
+    row.innerHTML = `
+        <div class="chat-avatar">
+            <span class="avatar-icon">🧠</span>
+        </div>
+        <div class="chat-content-wrap">
+            <div class="chat-bubble typing-bubble">
+                <span class="typing-dot"></span>
+                <span class="typing-dot"></span>
+                <span class="typing-dot"></span>
+                <span class="typing-label">Analyzing hardware telemetry...</span>
+            </div>
+        </div>
+    `;
+
+    container.appendChild(row);
+}
+
+/**
+ * Removes the animated typing indicator.
+ */
+function removeTypingIndicator(id) {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+}
+
+/**
+ * Scrolls chat messages viewport smoothly to bottom.
+ */
+function scrollChatToBottom() {
+    const container = document.getElementById('chat-messages-container');
+    if (container) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+/**
+ * Saves chat history array into sessionStorage.
+ */
+function saveChatToSession() {
+    try {
+        sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatHistory));
+    } catch (e) {
+        console.warn('Session storage write error:', e);
+    }
+}
+
+/**
+ * Clears chat messages and resets conversation.
+ */
+function clearChatHistory() {
+    if (chatHistory.length > 0 && !confirm('Clear current diagnostic chat conversation?')) {
+        return;
+    }
+
+    chatHistory = [];
+    try {
+        sessionStorage.removeItem(CHAT_STORAGE_KEY);
+    } catch (e) {}
+
+    const container = document.getElementById('chat-messages-container');
+    if (container) {
+        // Remove all messages except the welcome greeting
+        const messages = container.querySelectorAll('.chat-message');
+        messages.forEach(m => {
+            if (m.id !== 'chat-welcome-msg') {
+                m.remove();
+            }
+        });
+    }
+
+    if (window.showToast) {
+        window.showToast('Chat history cleared.', 'info');
+    }
+}
+
+/**
+ * Exports conversation transcript as a Markdown document download.
+ */
+function exportChatTranscript() {
+    if (chatHistory.length === 0) {
+        alert('No conversation messages to export yet.');
+        return;
+    }
+
+    const scopeSelect = document.getElementById('chat-system-scope');
+    const scope = scopeSelect ? scopeSelect.value : 'Fleet';
+    const dateStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+    let md = `# Hardware Diagnostic AI Conversation Transcript\n`;
+    md += `**Generated**: ${dateStr}\n`;
+    md += `**Scope**: ${scope}\n`;
+    md += `**Engine**: NVIDIA NIM Mistral-Nemotron\n\n---\n\n`;
+
+    chatHistory.forEach(m => {
+        const roleName = m.role === 'user' ? 'IT Engineer' : 'Hardware AI Assistant';
+        md += `### ${roleName} (${m.timestamp || ''})\n\n${m.content}\n\n---\n\n`;
+    });
+
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hardware_ai_transcript_${Date.now()}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 }

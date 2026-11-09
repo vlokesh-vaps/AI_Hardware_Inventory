@@ -65,6 +65,9 @@
         <div class="card-header">
             <div class="card-title-group">
                 <h2 class="card-title">Change History Log</h2>
+                {% if unique_systems_count is defined %}
+                <span class="badge badge-info">{{ unique_systems_count }} System{{ 's' if unique_systems_count != 1 else '' }}</span>
+                {% endif %}
                 <span class="badge badge-neutral">{{ changes|length }} Event{{ 's' if changes|length != 1 else '' }}</span>
             </div>
         </div>

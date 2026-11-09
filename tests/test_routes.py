@@ -20,11 +20,14 @@ def test_dashboard_route(client):
     assert response.status_code == 200
     assert b"Hardware Inventory" in response.data
     assert b"PC Inventory" in response.data
+    assert b"Computer System Changes" in response.data
+    assert b"Detected events" in response.data
 
 def test_changes_route(client):
     response = client.get("/changes")
     assert response.status_code == 200
     assert b"Hardware Changes" in response.data
+    assert b"Change History Log" in response.data
 
 def test_alerts_route(client):
     response = client.get("/alerts")
@@ -55,6 +58,19 @@ def test_api_changes(client):
     data = response.get_json()
     assert "count" in data
     assert "changes" in data
+    assert "systems_count" in data
+
+def test_kpis_system_changes():
+    from services.inventory_service import InventoryService
+    service = InventoryService()
+    kpis = service.get_kpis()
+    assert "changed_systems" in kpis
+    assert "hardware_changes" in kpis
+    assert "detected_events" in kpis
+    assert isinstance(kpis["changed_systems"], int)
+    assert isinstance(kpis["hardware_changes"], int)
+    assert kpis["hardware_changes"] == kpis["detected_events"]
+    assert kpis["changed_systems"] >= 0
 
 def test_api_alerts(client):
     response = client.get("/api/alerts")

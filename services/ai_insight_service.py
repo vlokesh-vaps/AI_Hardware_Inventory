@@ -87,6 +87,7 @@ class AIInsightService:
     def _save_cache(self, insights_data: Dict[str, Any]) -> None:
         """Persists generated insights to disk cache."""
         try:
+            self.cache_file.parent.mkdir(parents=True, exist_ok=True)
             with open(self.cache_file, "w", encoding="utf-8") as f:
                 json.dump(insights_data, f, indent=2)
         except Exception as e:
@@ -234,64 +235,300 @@ class AIInsightService:
     def ask_ai_question(self, question: str, system_context_filter: Optional[str] = None) -> Dict[str, Any]:
         """
         Answers ad-hoc administrator inquiries regarding inventory, risk profiles, or hardware recommendations.
+        Maintained for backwards compatibility.
         """
         question = question.strip()
         if not question:
             return {"answer": "Please provide a question.", "success": False}
 
+        result = self.chat_hardware_assistant(
+            messages=[{"role": "user", "content": question}],
+            system_context_filter=system_context_filter
+        )
+        return {
+            "question": question,
+            "answer": result.get("message", {}).get("content", ""),
+            "model": result.get("model", self.model),
+            "elapsed_seconds": result.get("elapsed_seconds", 0.0),
+            "timestamp": result.get("timestamp", int(time.time())),
+            "success": result.get("success", False)
+        }
+
+    def chat_hardware_assistant(
+        self,
+        messages: List[Dict[str, str]],
+        system_context_filter: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Multi-turn conversational assistant for enterprise hardware troubleshooting,
+        predictive risk scoring, drive runways, and upgrade planning.
+        """
+        if not messages or not isinstance(messages, list):
+            return {"error": "Invalid or empty messages payload.", "success": False}
+
+        # Sanitize and cap to last 10 messages
+        clean_messages = []
+        for m in messages:
+            if isinstance(m, dict) and m.get("content") and m.get("role") in ("user", "assistant", "system"):
+                clean_messages.append({
+                    "role": m["role"],
+                    "content": str(m["content"]).strip()
+                })
+
+        if not clean_messages:
+            return {"error": "No valid message content provided.", "success": False}
+
+        conversation_window = clean_messages[-10:]
+
         fleet_context = self._build_fleet_context_summary()
 
-        # If question is about a specific PC, fetch that PC's detailed record
         specific_pc_data = None
-        if system_context_filter:
-            specific_pc_data = self.inventory_service.get_latest_snapshot(system_context_filter)
+        target_name = system_context_filter.strip() if system_context_filter else None
+        if target_name and target_name.upper() != "ALL":
+            specific_pc_data = self.inventory_service.get_latest_snapshot(target_name)
 
         system_prompt = (
-            "You are an enterprise Hardware & Predictive Maintenance Assistant. "
-            "Answer the user's question accurately using the provided hardware inventory and predictive analysis context. "
-            "Provide crisp, direct, and technically sound advice."
+            "You are an expert Enterprise Hardware & Reliability Architect and Diagnostic AI Chatbot, "
+            "powered by NVIDIA NIM & Mistral-Nemotron.\n"
+            "You provide real-time hardware diagnostics, predictive failure analysis, capacity runway projections, "
+            "and upgrade engineering recommendations for IT directors, sysadmins, and field engineers.\n\n"
+            "Key Instructions:\n"
+            "- Ground your answers strictly in the provided hardware inventory telemetry and specific machine records.\n"
+            "- When discussing a specific machine, reference its exact specs (CPU model, RAM capacity, drive letters/sizes, health status).\n"
+            "- Format responses cleanly using Markdown (bullet points, bold text for key metrics, code blocks for drive letters or paths).\n"
+            "- If asked for remediation or upgrade recommendations, provide prioritized, actionable technical steps.\n"
+            "- Be concise, direct, professional, and avoid robotic generic filler."
         )
 
-        user_content = (
-            f"Fleet Telemetry Summary:\n```json\n{json.dumps(fleet_context, indent=2)}\n```\n"
-        )
+        context_inject = f"Current Fleet Telemetry Context:\n```json\n{json.dumps(fleet_context, indent=2, default=str)}\n```\n"
         if specific_pc_data:
-            user_content += f"\nDetailed Record for {system_context_filter}:\n```json\n{json.dumps(specific_pc_data, indent=2)}\n```\n"
+            try:
+                serialized_target = json.dumps(specific_pc_data, indent=2, default=str)
+            except Exception:
+                serialized_target = str(specific_pc_data)
+            context_inject += f"\nDetailed Specifications for Target System '{target_name}':\n```json\n{serialized_target}\n```\n"
 
-        user_content += f"\nQuestion: {question}"
+        prompt_messages = [
+            {"role": "system", "content": f"{system_prompt}\n\n{context_inject}"}
+        ]
+        prompt_messages.extend(conversation_window)
 
-        ai_logger.info(f"Submitting ad-hoc question to {self.model}: {question[:60]}...")
         start_time = time.time()
-        answer = ""
+        ai_logger.info(f"Submitting multi-turn chat ({len(conversation_window)} turns) to {self.model} [Target: {target_name or 'Fleet'}]")
+
+        reply_content = ""
+        model_used = self.model
 
         try:
             client = self._get_client()
             completion = client.chat.completions.create(
                 model=self.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_content}
-                ],
+                messages=prompt_messages,
                 temperature=0.5,
                 top_p=0.8,
-                max_tokens=1024,
-                timeout=15.0,
+                max_tokens=1500,
+                timeout=18.0,
                 stream=False
             )
             if completion.choices and len(completion.choices) > 0:
-                answer = completion.choices[0].message.content or ""
+                reply_content = completion.choices[0].message.content or ""
         except Exception as e:
-            ai_logger.error(f"Error answering question via NVIDIA NIM: {e}")
-            answer = self._generate_heuristic_answer(question, fleet_context, str(e))
+            ai_logger.warning(f"Error querying NVIDIA NIM chat completion: {e}")
+            reply_content = self._generate_heuristic_chat_answer(
+                conversation_window,
+                fleet_context,
+                specific_pc_data,
+                target_name,
+                str(e)
+            )
+            model_used = f"{self.model} (Heuristic Fallback)"
 
+        elapsed_sec = round(time.time() - start_time, 2)
         return {
-            "question": question,
-            "answer": answer,
-            "model": self.model,
-            "elapsed_seconds": round(time.time() - start_time, 2),
+            "message": {
+                "role": "assistant",
+                "content": reply_content
+            },
+            "model": model_used,
+            "elapsed_seconds": elapsed_sec,
             "timestamp": int(time.time()),
+            "system_filter": target_name,
             "success": True
         }
+
+    def _generate_heuristic_chat_answer(
+        self,
+        messages: List[Dict[str, str]],
+        fleet_context: Dict[str, Any],
+        specific_pc_data: Optional[Dict[str, Any]],
+        target_name: Optional[str],
+        err_note: str
+    ) -> str:
+        """
+        Intelligent multi-turn heuristic conversation generator for hardware questions
+        when NVIDIA NIM upstream is unavailable or offline.
+        """
+        last_user_msg = ""
+        for m in reversed(messages):
+            if m.get("role") == "user":
+                last_user_msg = m.get("content", "").strip()
+                break
+
+        q_lower = last_user_msg.lower()
+        at_risk = fleet_context.get("top_at_risk_systems", [])
+        storage_alerts = fleet_context.get("storage_exhaustion_alerts", [])
+        kpis = fleet_context.get("fleet_kpis", {})
+
+        # If a specific target PC is selected or referenced
+        if specific_pc_data and isinstance(specific_pc_data, dict):
+            asset = specific_pc_data.get("asset", {})
+            comp = asset.get("computer_name", target_name)
+            model = asset.get("model", "N/A")
+            ip = asset.get("ip_address", "N/A")
+            os_data = specific_pc_data.get("os", {})
+            os_name = os_data.get("name", "Windows") if isinstance(os_data, dict) else str(os_data)
+            ram = specific_pc_data.get("total_ram_gb", "N/A")
+
+            # Safe CPU extraction
+            cpu_obj = specific_pc_data.get("cpu", [])
+            cpu = "N/A"
+            cores = "N/A"
+            if isinstance(cpu_obj, list) and cpu_obj and isinstance(cpu_obj[0], dict):
+                cpu = cpu_obj[0].get("name", "N/A")
+                cores = cpu_obj[0].get("cores") or cpu_obj[0].get("logical_cores", "N/A")
+            elif isinstance(cpu_obj, dict):
+                cpu = cpu_obj.get("name", "N/A")
+                cores = cpu_obj.get("cores") or cpu_obj.get("logical_cores", "N/A")
+
+            # Safe Drives extraction
+            drives = specific_pc_data.get("drives", [])
+            if not drives:
+                storage_obj = specific_pc_data.get("storage", {})
+                if isinstance(storage_obj, dict):
+                    drives = storage_obj.get("partitions", [])
+                elif isinstance(storage_obj, list):
+                    drives = storage_obj
+            if not isinstance(drives, list):
+                drives = []
+
+            # Safe Health extraction
+            health_obj = specific_pc_data.get("health", "UNKNOWN")
+            health = health_obj.get("overall", "UNKNOWN") if isinstance(health_obj, dict) else str(health_obj)
+
+            if any(w in q_lower for w in ["drive", "disk", "storage", "runway", "partition", "space"]):
+                drive_lines = []
+                for d in drives:
+                    if isinstance(d, dict):
+                        drive_lines.append(
+                            f"- Drive `{d.get('drive_letter', 'N/A')}` ({d.get('volume_name', 'Local')}): "
+                            f"**{d.get('free_percentage', 'N/A')}% free** ({d.get('free_space_gb', 'N/A')} GB remaining of {d.get('total_size_gb', 'N/A')} GB)"
+                        )
+                return (
+                    f"### 💾 Storage Breakdown for **{comp}** ({model})\n\n"
+                    + ("\n".join(drive_lines) if drive_lines else "- No partition data recorded.")
+                    + f"\n\n**Overall Health Status**: `{health}`"
+                )
+
+            if any(w in q_lower for w in ["ram", "memory", "dimm", "cpu", "processor", "spec", "hardware"]):
+                return (
+                    f"### ⚙️ Hardware Specifications for **{comp}**\n\n"
+                    f"- **Model**: {model} (IP: `{ip}`)\n"
+                    f"- **Processor**: {cpu} ({cores} logical cores)\n"
+                    f"- **Installed Memory**: **{ram} GB** RAM\n"
+                    f"- **Operating System**: {os_name}\n"
+                    f"- **Health Status**: `{health}`\n"
+                    f"- **Active Storage Volumes**: {len(drives)} partitions detected"
+                )
+
+            if any(w in q_lower for w in ["fix", "action", "recommend", "remedy", "upgrade", "step"]):
+                recs = []
+                try:
+                    if isinstance(ram, (int, float)) and ram < 16:
+                        recs.append(f"Upgrade RAM from {ram} GB to at least 16 GB for optimal enterprise baseline performance.")
+                except Exception:
+                    pass
+
+                for d in drives:
+                    if isinstance(d, dict) and "free_percentage" in d:
+                        try:
+                            if float(d["free_percentage"]) < 15:
+                                recs.append(f"Clean up Drive `{d.get('drive_letter')}` or expand capacity (currently only {d.get('free_percentage')}% free).")
+                        except Exception:
+                            pass
+
+                if not recs:
+                    recs.append("Run automated disk defragmentation and verify latest Windows update baseline.")
+
+                return (
+                    f"### 🎯 Remediation Plan for **{comp}**\n\n"
+                    + "\n".join([f"{i+1}. {r}" for i, r in enumerate(recs)])
+                )
+
+            # Default specific PC summary
+            return (
+                f"### 🖥️ Diagnostics for **{comp}**\n\n"
+                f"- **Model**: {model}\n"
+                f"- **IP Address**: `{ip}`\n"
+                f"- **Health**: `{health}`\n"
+                f"- **Specs**: {cpu} &bull; {ram} GB RAM\n"
+                f"- **Drives**: {len(drives)} active partitions\n\n"
+                f"What specific area would you like to inspect (storage, memory, failure risks, or upgrade recommendations)?"
+            )
+
+        # Fleet-level responses
+        if any(w in q_lower for w in ["ram", "memory", "dimm", "upgrade"]):
+            recs = self.inventory_service.get_upgrade_recommendations()
+            ram_recs = [r for r in recs if r.get("component") == "RAM"]
+            if ram_recs:
+                lines = [f"- **{r.get('computer_name')}**: Currently {r.get('current_value')}. {r.get('recommended_action')}" for r in ram_recs[:6]]
+                return "**Enterprise RAM Upgrade Candidates:**\n\n" + "\n".join(lines)
+            return "**RAM Fleet Analysis**: Monitored systems meet the enterprise memory baseline, with memory allocation stable across monitored assets."
+
+        if any(w in q_lower for w in ["risk", "fail", "highest", "critical", "danger", "worst"]):
+            if at_risk:
+                top_items = at_risk[:3]
+                lines = []
+                for s in top_items:
+                    lines.append(
+                        f"1. **{s['computer_name']}** ({s['model']}):\n"
+                        f"   - **Risk Score**: {s['risk_score']}/100 ({s['risk_tier']})\n"
+                        f"   - **Failure Probability**: {s['failure_probability']}\n"
+                        f"   - **Failure Vectors**: {', '.join(s['failure_vectors'])}\n"
+                        f"   - **Action**: {s['recommended_action']}"
+                    )
+                return "### 🚨 Top At-Risk Fleet Systems:\n\n" + "\n\n".join(lines)
+            return "✅ No fleet assets currently flagged in Critical or High failure risk tiers."
+
+        if any(w in q_lower for w in ["storage", "drive", "runway", "full", "capacity"]):
+            runway = self.predictive_service.get_storage_runway_projections()
+            projs = runway.get("projections", [])
+            urgent = [p for p in projs if p.get("urgency") in ("CRITICAL", "WARNING")]
+            if urgent:
+                lines = [
+                    f"- **{p['computer_name']}** (Drive `{p['drive_letter']}`): **{p['free_percentage']}% free** ({p['free_space_gb']} GB). "
+                    f"Est. runway: **{p['days_remaining']} days** (Projected full: {p['estimated_exhaustion_date']})."
+                    for p in urgent[:5]
+                ]
+                return "### 💾 Urgent Storage Depletion Runways (< 30 Days):\n\n" + "\n".join(lines)
+            return "✅ All monitored partition runways have sufficient operating capacity (> 1 year)."
+
+        if any(w in q_lower for w in ["plan", "priority", "action", "recommend", "prevent", "outage"]):
+            return (
+                "### 🛡️ Recommended 3-Point IT Outage Prevention Plan\n\n"
+                "1. **Immediate (P1)**: Address critical storage exhaustion on at-risk workstations before file write locks occur.\n"
+                "2. **Scheduled (P2)**: Provision memory upgrades for systems with under 16 GB RAM to prevent pagefile thrashing.\n"
+                "3. **Continuous (P3)**: Verify Prometheus windows_exporter agents are online across all subnets."
+            )
+
+        # General Fleet Summary
+        return (
+            f"### 🌐 Enterprise Fleet Hardware Summary\n\n"
+            f"- **Total Monitored Assets**: {kpis.get('total_assets', 0)} systems\n"
+            f"- **Health Breakdown**: {kpis.get('healthy', 0)} Healthy &bull; {kpis.get('warning', 0)} Warning &bull; {kpis.get('critical', 0)} Critical\n"
+            f"- **At-Risk Systems Prioritized**: {len(at_risk)} systems\n"
+            f"- **Active Storage Alerts**: {len(storage_alerts)} partition warnings\n\n"
+            f"You can ask about specific failure risks, storage runway projections, upgrade candidates, or select a target computer from the scope dropdown above."
+        )
 
     def _generate_heuristic_answer(self, question: str, fleet_context: Dict[str, Any], err_note: str) -> str:
         """Generates an intelligent, domain-grounded fallback response if the remote NIM model times out."""
