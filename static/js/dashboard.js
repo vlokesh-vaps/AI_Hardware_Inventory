@@ -208,7 +208,7 @@ function updateSelectedFilesList(files) {
         
         const sizeKb = (file.size / 1024).toFixed(1);
         li.innerHTML = `
-            <span>📄 <strong>${file.name}</strong></span>
+            <span>≡ƒôä <strong>${file.name}</strong></span>
             <span class="text-muted text-sm">${sizeKb} KB</span>
         `;
         list.appendChild(li);

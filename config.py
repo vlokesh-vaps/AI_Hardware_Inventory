@@ -6,6 +6,7 @@ from pathlib import Path
 import logging
 from logging.handlers import RotatingFileHandler
 import os
+import secrets
 
 # Base directory of the application
 BASE_DIR = Path(__file__).resolve().parent
@@ -24,7 +25,15 @@ for directory in [DATA_DIR, RAW_DIR, SNAPSHOTS_DIR, NORMALIZED_DIR, CHANGES_DIR,
     directory.mkdir(parents=True, exist_ok=True)
 
 # Application Settings
-SECRET_KEY = os.environ.get("SECRET_KEY", "hardware-inventory-secret-key-2026")
+FLASK_ENV = os.environ.get("FLASK_ENV", "development").lower()
+DEBUG = os.environ.get("FLASK_DEBUG", "0").lower() in {"1", "true", "yes", "on"}
+
+# Never ship a predictable application secret. Production deployments must set
+# SECRET_KEY explicitly; the generated fallback is only for local development.
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if FLASK_ENV == "production" and not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY must be set when FLASK_ENV=production")
+SECRET_KEY = SECRET_KEY or secrets.token_hex(32)
 MAX_CONTENT_LENGTH = 32 * 1024 * 1024  # 32 MB max upload
 ALLOWED_EXTENSIONS = {"txt"}
 
@@ -57,10 +66,7 @@ MONITORED_PROCESSES = [
 
 # NVIDIA NIM / OpenAI Configuration for AI Insights
 NVIDIA_BASE_URL = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
-NVIDIA_API_KEY = os.environ.get(
-    "NVIDIA_API_KEY",
-    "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"
-)
+NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "").strip()
 NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "mistralai/mistral-nemotron")
 AI_INSIGHTS_CACHE_TTL_SECONDS = int(os.environ.get("AI_INSIGHTS_CACHE_TTL_SECONDS", "3600"))
 

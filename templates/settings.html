@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}System Settings & Telemetry Configuration | Control Center{% endblock %}
+{% block breadcrumb %}Settings & Infrastructure Configuration{% endblock %}
+
+{% block content %}
+<div class="settings-page-viewport">
+    <div class="control-header-panel">
+        <div class="panel-left">
+            <div class="panel-subtitle">ADMINISTRATION & THRESHOLD POLICIES</div>
+            <h1 class="panel-title">System Settings & Policies</h1>
+            <p class="panel-description">Review operational thresholds, monitoring telemetry connection endpoints, background caching rules, and AI assistant configurations.</p>
+        </div>
+        <div class="panel-right">
+            <span class="badge badge-neutral">Read-Only View</span>
+        </div>
+    </div>
+
+    <div class="grid-two-col">
+        <!-- Monitoring & Telemetry Settings -->
+        <div class="content-card">
+            <div class="card-header">
+                <div>
+                    <div class="section-kicker">TELEMETRY PIPELINE (PIPELINE B)</div>
+                    <h3 class="card-title">Prometheus Configuration</h3>
+                </div>
+                <span class="status-pill status-online"><span class="status-dot"></span>Configured</span>
+            </div>
+            <div class="card-body">
+                <div class="settings-param-row">
+                    <span class="param-label">Prometheus Base URL</span>
+                    <span class="param-value"><code>{{ settings.prometheus.url }}</code></span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Connection Timeout</span>
+                    <span class="param-value">{{ settings.prometheus.timeout }} seconds</span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Telemetry In-Memory Cache TTL</span>
+                    <span class="param-value">{{ settings.prometheus.cache_ttl }} seconds</span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Target Discovery Filter</span>
+                    <span class="param-value"><code>up{instance=~".*:9182"}</code></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Health & Alert Evaluation Thresholds -->
+        <div class="content-card">
+            <div class="card-header">
+                <div>
+                    <div class="section-kicker">ENGINE THRESHOLDS</div>
+                    <h3 class="card-title">Health Rule Thresholds</h3>
+                </div>
+                <span class="badge badge-neutral">Autonomous Rules</span>
+            </div>
+            <div class="card-body">
+                <div class="settings-param-row">
+                    <span class="param-label">Storage Free Space (Warning)</span>
+                    <span class="param-value text-warning">&le; {{ settings.thresholds.storage_warning_pct }}% free</span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Storage Free Space (Critical)</span>
+                    <span class="param-value text-danger">&le; {{ settings.thresholds.storage_critical_pct }}% free</span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Recommended Enterprise RAM</span>
+                    <span class="param-value">&ge; {{ settings.thresholds.min_ram_gb }} GB</span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Recommended Minimum CPU Cores</span>
+                    <span class="param-value">&ge; {{ settings.thresholds.min_cpu_cores }} Cores</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI Assistant & NVIDIA NIM Settings -->
+        <div class="content-card">
+            <div class="card-header">
+                <div>
+                    <div class="section-kicker">AI DIAGNOSTICS & NIM ENGINE</div>
+                    <h3 class="card-title">NVIDIA Nemotron Integration</h3>
+                </div>
+                {% if settings.ai.has_key %}
+                <span class="status-pill status-online"><span class="status-dot"></span>Key Configured</span>
+                {% else %}
+                <span class="status-pill status-unmonitored"><span class="status-dot"></span>Heuristic Fallback</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <div class="settings-param-row">
+                    <span class="param-label">NIM Inference Endpoint</span>
+                    <span class="param-value"><code>{{ settings.ai.base_url }}</code></span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Language Model</span>
+                    <span class="param-value"><code>{{ settings.ai.model }}</code></span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">API Key Status</span>
+                    <span class="param-value">{{ 'Configured via Environment' if settings.ai.has_key else 'Not set (using local rule engine)' }}</span>
+                </div>
+                <div class="settings-param-row">
+                    <span class="param-label">Insights Cache TTL</span>
+                    <span class="param-value">{{ settings.ai.cache_ttl }} seconds (1 hour)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monitored Services & Processes Watchlist -->
+        <div class="content-card">
+            <div class="card-header">
+                <div>
+                    <div class="section-kicker">WATCHLIST POLICIES</div>
+                    <h3 class="card-title">Monitored Services & Processes</h3>
+                </div>
+                <span class="badge badge-neutral">Pipeline B</span>
+            </div>
+            <div class="card-body">
+                <div class="settings-param-row">
+                    <span class="param-label">Monitored Windows Services</span>
+                    <div class="pill-list">
+                        {% for svc in settings.monitored_services %}
+                        <span class="code-pill">{{ svc }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="settings-param-row" style="margin-top: 16px;">
+                    <span class="param-label">Monitored Process Binaries</span>
+                    <div class="pill-list">
+                        {% for proc in settings.monitored_processes %}
+                        <span class="code-pill">{{ proc }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

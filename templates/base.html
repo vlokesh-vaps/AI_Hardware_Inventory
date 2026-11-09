@@ -1,81 +1,173 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Hardware Inventory Dashboard{% endblock %}</title>
+    <title>{% block title %}Enterprise Infrastructure Control Center{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+    <!-- Chart.js 4.4.1 via official CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
-<body>
-    <!-- Top Enterprise Navigation Bar -->
-    <header class="navbar">
-        <div class="navbar-container">
-            <div class="navbar-brand">
-                <a href="{{ url_for('dashboard') }}" class="brand-link">
-                    <span class="brand-icon">💻</span>
-                    <span class="brand-text">Hardware<strong>Inventory</strong></span>
-                </a>
-                <span class="brand-tag">Asset Ops</span>
-            </div>
-            <nav class="navbar-nav">
-                <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint == 'dashboard' %}active{% endif %}" id="nav-dashboard">Dashboard</a>
-                <a href="{{ url_for('dashboard') }}#pc-table" class="nav-item" id="nav-inventory">PC Inventory</a>
-                <a href="{{ url_for('monitoring_dashboard') }}" class="nav-item {% if request.endpoint == 'monitoring_dashboard' %}active{% endif %}" id="nav-monitoring">
-                    <span class="live-dot-nav">●</span> Live Monitoring
-                </a>
-                <a href="{{ url_for('predictive_dashboard') }}" class="nav-item nav-ai {% if request.endpoint == 'predictive_dashboard' %}active{% endif %}" id="nav-predictive">
-                    <span class="ai-sparkle-icon">✨</span> Predictive & AI
-                </a>
-                <a href="{{ url_for('changes') }}" class="nav-item {% if request.endpoint == 'changes' %}active{% endif %}" id="nav-changes">Hardware Changes</a>
-                <a href="{{ url_for('alerts') }}" class="nav-item {% if request.endpoint == 'alerts' %}active{% endif %}" id="nav-alerts">Storage & Alerts</a>
-                <a href="{{ url_for('upload_page') }}" class="nav-item nav-btn {% if request.endpoint == 'upload_page' %}active{% endif %}" id="nav-upload">+ Upload Report</a>
-            </nav>
-        </div>
-    </header>
 
-    <!-- Flash Messages -->
-    <div class="toast-container" id="toast-container">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                    <div class="toast toast-{{ category }}">
-                        <div class="toast-icon">
-                            {% if category == 'success' %}✓{% elif category == 'warning' %}⚠{% else %}✕{% endif %}
-                        </div>
-                        <div class="toast-message">{{ message }}</div>
-                        <button class="toast-close" onclick="this.parentElement.remove();">&times;</button>
+<body class="control-center-body">
+    <div class="app-layout">
+        <!-- Deep Navy Enterprise Top Header (Horizontal) -->
+        <header class="navbar-header" id="app-navbar">
+            <div class="navbar-top-row">
+                <div class="navbar-brand-section">
+                    <a href="{{ url_for('dashboard') }}" class="navbar-brand">
+                        <span class="brand-shield">❖</span>
+                        <span class="brand-text">INFRA<strong>OPS</strong></span>
+                    </a>
+                    <div class="navbar-context-pill">
+                        <span class="pulse-indicator"></span>
+                        <span class="context-label">Production Fleet</span>
                     </div>
+                </div>
+
+                <div class="navbar-actions-section">
+                    <div class="quick-status-chip">
+                        <span class="telemetry-pulse"></span>
+                        <span>Prometheus Pipeline Active</span>
+                    </div>
+                    <a href="{{ url_for('upload_page') }}" class="btn btn-sm btn-primary">
+                        <span>+ Ingest Report</span>
+                    </a>
+                    <a href="{{ url_for('api_reports_export') }}" target="_blank" class="btn btn-sm btn-outline">
+                        <span>Export JSON</span>
+                    </a>
+                    <button class="mobile-toggle-btn mobile-only" id="navbar-menu-toggle"
+                        aria-label="Toggle navigation">☰</button>
+                </div>
+            </div>
+
+            <!-- Horizontal Enterprise Navigation Bar: Core Operations & Telemetry & Intelligence -->
+            <nav class="navbar-nav-horizontal" id="navbar-nav-menu">
+                <div class="nav-horizontal-links">
+                    <span class="nav-group-pill">Core Operations</span>
+                    <a href="{{ url_for('dashboard') }}"
+                        class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}" id="nav-overview">
+                        <span class="nav-icon">◫</span>
+                        <span class="nav-title">1. Overview</span>
+                    </a>
+                    <a href="{{ url_for('dashboard') }}#pc-table" class="nav-link" id="nav-inventory">
+                        <span class="nav-icon">🖳</span>
+                        <span class="nav-title">2. Asset Inventory</span>
+                    </a>
+                    <a href="{{ url_for('monitoring_dashboard') }}"
+                        class="nav-link {% if request.endpoint == 'monitoring_dashboard' %}active{% endif %}"
+                        id="nav-monitoring">
+                        <span class="nav-icon">⚡</span>
+                        <span class="nav-title">3. Infrastructure Monitoring</span>
+                        <span class="nav-tag live-badge">LIVE</span>
+                    </a>
+                    <a href="{{ url_for('alerts') }}"
+                        class="nav-link {% if request.endpoint == 'alerts' %}active{% endif %}" id="nav-alerts">
+                        <span class="nav-icon">⚠</span>
+                        <span class="nav-title">4. Health & Alerts</span>
+                    </a>
+
+                    <span class="nav-group-divider"></span>
+
+                    <span class="nav-group-pill">Telemetry & Intelligence</span>
+                    <a href="{{ url_for('changes') }}"
+                        class="nav-link {% if request.endpoint == 'changes' %}active{% endif %}" id="nav-changes">
+                        <span class="nav-icon">⏱</span>
+                        <span class="nav-title">5. Hardware Changes</span>
+                    </a>
+                    <a href="{{ url_for('predictive_dashboard') }}"
+                        class="nav-link {% if request.endpoint == 'predictive_dashboard' %}active{% endif %}"
+                        id="nav-predictive">
+                        <span class="nav-icon">📈</span>
+                        <span class="nav-title">6. Predictive Analytics</span>
+                    </a>
+                    <a href="{{ url_for('predictive_dashboard') }}#ai-section" class="nav-link" id="nav-ai-assistant">
+                        <span class="nav-icon">✦</span>
+                        <span class="nav-title">7. AI Assistant</span>
+                        <span class="nav-tag ai-badge">NIM</span>
+                    </a>
+                </div>
+            </nav>
+        </header>
+
+        <!-- Main Workspace Viewport -->
+        <div class="workspace-wrapper">
+            <!-- Top Breadcrumb / Status Sub-bar -->
+            <div class="sub-topbar">
+                <div class="breadcrumb-container">
+                    <span class="breadcrumb-root">Enterprise Fleet</span>
+                    <span class="breadcrumb-separator">/</span>
+                    <span class="breadcrumb-current">{% block breadcrumb %}Overview{% endblock %}</span>
+                </div>
+                <div class="sub-meta">
+                    <span>Pipeline B · Windows Exporter</span> &bull;
+                    <span>v2.4 Enterprise Control</span>
+                </div>
+            </div>
+
+            <!-- Global Toast Container -->
+            <div class="toast-container" id="toast-container">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                {% for category, message in messages %}
+                <div class="toast toast-{{ category }}">
+                    <div class="toast-icon">
+                        {% if category == 'success' %}✓{% elif category == 'warning' %}⚠{% else %}✕{% endif %}
+                    </div>
+                    <div class="toast-message">{{ message }}</div>
+                    <button class="toast-close" onclick="this.parentElement.remove();">&times;</button>
+                </div>
                 {% endfor %}
-            {% endif %}
-        {% endwith %}
+                {% endif %}
+                {% endwith %}
+            </div>
+
+            <!-- Page Main Content Block -->
+            <main class="main-content" id="main-content">
+                {% block content %}{% endblock %}
+            </main>
+
+            <!-- Enterprise Footer Bar (Administration & System Links) -->
+            <footer class="footer-bar">
+                <div class="footer-left">
+                    <span class="footer-section-tag">Administration</span>
+                    <a href="{{ url_for('reports_dashboard') }}"
+                        class="footer-nav-link {% if request.endpoint == 'reports_dashboard' %}active{% endif %}" id="footer-nav-reports">
+                        <span class="nav-icon">📋</span>
+                        <span>8. Reports & Exports</span>
+                    </a>
+                    <a href="{{ url_for('settings_page') }}"
+                        class="footer-nav-link {% if request.endpoint == 'settings_page' %}active{% endif %}" id="footer-nav-settings">
+                        <span class="nav-icon">⚙</span>
+                        <span>9. Settings</span>
+                    </a>
+                    <a href="{{ url_for('upload_page') }}" class="footer-upload-btn" id="footer-upload-action">
+                        <span>+ Ingest Health Report</span>
+                    </a>
+                </div>
+                <div class="footer-right">
+                    <span class="footer-meta-tag">Pipeline B · Windows Exporter</span>
+                    <span class="footer-version-tag">v2.4 Enterprise Control</span>
+                    <div class="footer-api-links">
+                        <a href="{{ url_for('api_assets') }}" target="_blank">/api/assets</a>
+                        <a href="{{ url_for('api_monitoring_targets') }}" target="_blank">/api/monitoring/targets</a>
+                        <a href="{{ url_for('api_predictive_timeline') }}" target="_blank">/api/predictive/timeline</a>
+                        <a href="{{ url_for('api_changes') }}" target="_blank">/api/changes</a>
+                    </div>
+                </div>
+            </footer>
+        </div>
     </div>
 
-    <!-- Main Content -->
-    <main class="main-content">
-        {% block content %}{% endblock %}
-    </main>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-container">
-            <div class="footer-info">
-                <span>Hardware Inventory System v1.0</span> &bull; 
-                <span>Automated Windows Health Check Analyzer</span> &bull;
-                <span>Prometheus Monitoring Pipeline B</span>
-            </div>
-            <div class="footer-links">
-                <a href="{{ url_for('api_monitoring_targets') }}" target="_blank">API Monitoring</a> &bull;
-                <a href="{{ url_for('api_assets') }}" target="_blank">API Assets</a> &bull;
-                <a href="{{ url_for('api_changes') }}" target="_blank">API Changes</a> &bull;
-                <a href="{{ url_for('api_alerts') }}" target="_blank">API Alerts</a>
-            </div>
-        </div>
-    </footer>
-
+    <!-- Core Scripts -->
     <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
+
 </html>

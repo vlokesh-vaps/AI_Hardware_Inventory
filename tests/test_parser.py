@@ -8,8 +8,8 @@ from pathlib import Path
 from parser.txt_parser import TxtParser
 from parser.normalizer import DataNormalizer
 
-SAMPLE_FILE_1 = Path(r"C:\Users\admin\Downloads\1_2026-09-03_17-51-08.txt")
-SAMPLE_FILE_2 = Path(r"C:\healthcheck\1_2026-09-03_17-56-27.txt")
+SAMPLE_FILE_1 = Path(__file__).resolve().parent.parent / "data" / "raw" / "2F-S03_2026-09-03 17_51_08.txt"
+SAMPLE_FILE_2 = Path(__file__).resolve().parent.parent / "data" / "raw" / "DESKTOP-CVVL4H6_2026-09-04 11_15_36.txt"
 
 SYNTHETIC_REPORT = r"""WINDOWS COMPLETE HARDWARE SOFTWARE HEALTH CHECK
 ================================================

@@ -123,4 +123,5 @@ build/
 #Data file the txt file of the system
 data/
 
+uploads/
 # End of file

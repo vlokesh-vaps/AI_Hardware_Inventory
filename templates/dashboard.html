@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}Dashboard | Hardware Inventory{% endblock %}
 
@@ -12,10 +12,10 @@
         </div>
         <div class="header-actions">
             <a href="{{ url_for('upload_page') }}" class="btn btn-primary" id="btn-upload-top">
-                <span>⬆</span> Upload Reports
+                <span>Γ¼å</span> Upload Reports
             </a>
             <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" title="Refresh Dashboard">
-                <span>🔄</span> Refresh
+                <span>≡ƒöä</span> Refresh
             </a>
         </div>
     </div>
@@ -23,7 +23,7 @@
     <!-- KPI Cards Row -->
     <div class="kpi-grid">
         <div class="kpi-card" id="kpi-assets">
-            <div class="kpi-label">Total Assets</div>
+            <div class="kpi-label">Total Systems</div>
             <div class="kpi-value">{{ kpis.total_assets }}</div>
             <div class="kpi-subtext">Active computers</div>
         </div>
@@ -70,14 +70,14 @@
         <div class="spotlight-header">
             <div class="spotlight-title-group">
                 <span class="spotlight-badge">
-                    <span class="ai-sparkle-icon">✨</span> Autonomous AI &bull; NVIDIA Nemotron
+                    <span class="ai-sparkle-icon">Γ£¿</span> Autonomous AI &bull; NVIDIA Nemotron
                 </span>
                 <h2 class="spotlight-title">Predictive Failure Risk & AI Diagnostics</h2>
                 <p class="spotlight-desc">Proactive multi-factor risk scores and storage depletion warnings before hardware outages occur.</p>
             </div>
             <div class="spotlight-actions">
                 <a href="{{ url_for('predictive_dashboard') }}" class="btn btn-ai-primary">
-                    <span>⚡</span> Open Predictive & AI Center &rarr;
+                    <span>ΓÜí</span> Open Predictive & AI Center &rarr;
                 </a>
             </div>
         </div>
@@ -112,7 +112,7 @@
         </div>
         {% else %}
         <div class="spotlight-empty">
-            <span>✅</span> All monitored systems currently operating with normal predictive risk margins.
+            <span>Γ£à</span> All monitored systems currently operating with normal predictive risk margins.
         </div>
         {% endif %}
     </div>
@@ -126,7 +126,7 @@
             </div>
             <div class="table-filters">
                 <div class="search-box">
-                    <span class="search-icon">🔍</span>
+                    <span class="search-icon">≡ƒöì</span>
                     <input type="text" id="pc-search-input" placeholder="Search by computer, IP, manufacturer, or model..." class="form-control">
                 </div>
                 <div class="btn-group" id="health-filter-buttons">
@@ -222,7 +222,7 @@
                     <tr>
                         <td colspan="10" class="table-empty">
                             <div class="empty-state">
-                                <span class="empty-icon">📂</span>
+                                <span class="empty-icon">≡ƒôé</span>
                                 <h3>No hardware reports found</h3>
                                 <p>Import Windows health-check .txt files to view your hardware inventory.</p>
                                 <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Upload TXT Report</a>
@@ -299,7 +299,7 @@
                 </div>
                 {% else %}
                 <div class="empty-state-sm">
-                    <p class="text-muted">✓ All drives across all computers have healthy free capacity.</p>
+                    <p class="text-muted">Γ£ô All drives across all computers have healthy free capacity.</p>
                 </div>
                 {% endif %}
             </div>

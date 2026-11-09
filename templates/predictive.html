@@ -11,7 +11,8 @@
                 <span class="ai-sparkle-icon">✨</span> NVIDIA NIM &bull; Mistral-Nemotron
             </div>
             <h1 class="page-title">Predictive Fleet Analysis & AI Insights</h1>
-            <p class="page-subtitle">Multi-factor hardware failure scoring, storage depletion runways, and autonomous infrastructure diagnostics.</p>
+            <p class="page-subtitle">Multi-factor hardware failure scoring, storage depletion runways, and autonomous
+                infrastructure diagnostics.</p>
         </div>
         <div class="header-actions">
             <button class="btn btn-ai-primary" id="btn-refresh-ai" onclick="refreshAIInsights()">
@@ -35,7 +36,8 @@
             <div class="p-card-body">
                 <div class="p-card-value">{{ at_risk_systems|length }}</div>
                 <div class="p-card-trend text-danger">
-                    {% set crit_high = at_risk_systems | selectattr('risk_tier', 'in', ['CRITICAL', 'HIGH']) | list | length %}
+                    {% set crit_high = at_risk_systems | selectattr('risk_tier', 'in', ['CRITICAL', 'HIGH']) | list |
+                    length %}
                     <strong>{{ crit_high }}</strong> in Critical / High failure tier
                 </div>
             </div>
@@ -47,7 +49,8 @@
                 <span class="p-card-icon">⏳</span>
             </div>
             <div class="p-card-body">
-                <div class="p-card-value">{{ runway_projections.critical_count + runway_projections.warning_count }}</div>
+                <div class="p-card-value">{{ runway_projections.critical_count + runway_projections.warning_count }}
+                </div>
                 <div class="p-card-trend text-warning">
                     <strong>{{ runway_projections.critical_count }}</strong> drives &lt; 14 days runway
                 </div>
@@ -71,9 +74,11 @@
                 <span class="p-card-icon">🧠</span>
             </div>
             <div class="p-card-body">
-                <div class="p-card-value p-card-model">{{ ai_insights.model.split('/')[-1] if ai_insights and ai_insights.model else 'mistral-nemotron' }}</div>
+                <div class="p-card-value p-card-model">{{ ai_insights.model.split('/')[-1] if ai_insights and
+                    ai_insights.model else 'mistral-nemotron' }}</div>
                 <div class="p-card-trend text-ai">
-                    Generated: <span id="ai-timestamp">{{ ai_insights.generated_at if ai_insights else 'Just now' }}</span>
+                    Generated: <span id="ai-timestamp">{{ ai_insights.generated_at if ai_insights else 'Just now'
+                        }}</span>
                 </div>
             </div>
         </div>
@@ -101,7 +106,8 @@
                 <div class="risk-card-top">
                     <div class="risk-system-meta">
                         <h3 class="risk-pc-name">
-                            <a href="{{ url_for('pc_details', computer_name=sys.computer_name) }}">{{ sys.computer_name }}</a>
+                            <a href="{{ url_for('pc_details', computer_name=sys.computer_name) }}">{{ sys.computer_name
+                                }}</a>
                         </h3>
                         <div class="risk-pc-sub">{{ sys.model }} &bull; {{ sys.ip_address }}</div>
                     </div>
@@ -120,7 +126,8 @@
                         <span class="prob-pct font-bold">{{ sys.failure_probability }}%</span>
                     </div>
                     <div class="progress-bar-bg">
-                        <div class="progress-bar-fill fill-{{ sys.badge_color }}" style="width: {{ sys.failure_probability }}%;"></div>
+                        <div class="progress-bar-fill fill-{{ sys.badge_color }}"
+                            style="width: {{ sys.failure_probability }}%;"></div>
                     </div>
                 </div>
 
@@ -150,7 +157,8 @@
                 </div>
 
                 <div class="risk-card-footer">
-                    <a href="{{ url_for('pc_details', computer_name=sys.computer_name) }}" class="btn btn-sm btn-outline-primary">
+                    <a href="{{ url_for('pc_details', computer_name=sys.computer_name) }}"
+                        class="btn btn-sm btn-outline-primary">
                         View Hardware Specs &rarr;
                     </a>
                 </div>
@@ -228,26 +236,24 @@
                     {% for p in runway_projections.projections %}
                     <tr>
                         <td class="cell-primary">
-                            <a href="{{ url_for('pc_details', computer_name=p.computer_name) }}">{{ p.computer_name }}</a>
+                            <a href="{{ url_for('pc_details', computer_name=p.computer_name) }}">{{ p.computer_name
+                                }}</a>
                         </td>
                         <td><code>{{ p.drive_letter }}</code> <span class="text-muted">{{ p.volume_name }}</span></td>
                         <td>{{ p.total_size_gb }} GB</td>
                         <td>{{ p.used_space_gb }} GB / <strong>{{ p.free_space_gb }} GB</strong></td>
                         <td>
                             <div class="mini-progress">
-                                <div class="mini-progress-fill fill-{{ p.status_badge }}" style="width: {{ 100 - p.free_percentage }}%;"></div>
+                                <div class="mini-progress-fill fill-{{ p.status_badge }}"
+                                    style="width: {{ 100 - p.free_percentage }}%;"></div>
                             </div>
                             <span>{{ p.free_percentage }}% free</span>
                         </td>
                         <td>~{{ p.daily_burn_gb }} GB/day</td>
                         <td>
                             <span class="runway-days days-{{ p.status_badge }}">
-                                {% if p.days_remaining < 999 %}
-                                    {{ p.days_remaining }} days
-                                {% else %}
-                                    &gt; 1 year
-                                {% endif %}
-                            </span>
+                                {% if p.days_remaining < 999 %} {{ p.days_remaining }} days {% else %} &gt; 1 year {%
+                                    endif %} </span>
                         </td>
                         <td>{{ p.estimated_exhaustion_date }}</td>
                         <td>
@@ -266,11 +272,13 @@
             <div class="ai-panel-title-group">
                 <div class="ai-chip">
                     <span class="ai-pulse"></span>
-                    <span>NVIDIA NIM &bull; {{ ai_insights.model if ai_insights else 'mistralai/mistral-nemotron' }}</span>
+                    <span>NVIDIA NIM &bull; {{ ai_insights.model if ai_insights else 'mistralai/mistral-nemotron'
+                        }}</span>
                 </div>
                 <h2 class="ai-panel-title">Autonomous Infrastructure Diagnostic Report</h2>
                 <div class="ai-meta-text">
-                    Analyzed {{ at_risk_systems|length }} systems &bull; Execution time: <span id="ai-elapsed">{{ ai_insights.elapsed_seconds if ai_insights else '0.0' }}s</span>
+                    Analyzed {{ at_risk_systems|length }} systems &bull; Execution time: <span id="ai-elapsed">{{
+                        ai_insights.elapsed_seconds if ai_insights else '0.0' }}s</span>
                 </div>
             </div>
             <div class="ai-panel-actions">
@@ -282,7 +290,8 @@
 
         <div class="ai-panel-body">
             <div class="ai-content-box" id="ai-report-content">
-                {{ ai_insights.content if ai_insights and ai_insights.content else 'Generating diagnostic assessment...' }}
+                {{ ai_insights.content if ai_insights and ai_insights.content else 'Generating diagnostic assessment...'
+                }}
             </div>
         </div>
     </div>
@@ -305,23 +314,35 @@
 
             <!-- Suggestion Chips -->
             <div class="qa-chips">
-                <button class="qa-chip" onclick="setQuickQuestion('Which system is at greatest risk of hardware or storage failure and why?')">
+                <button class="qa-chip"
+                    onclick="setQuickQuestion('Which system is at greatest risk of hardware or storage failure and why?')">
                     🚨 Highest failure risk?
                 </button>
-                <button class="qa-chip" onclick="setQuickQuestion('Which computers need an urgent RAM or CPU upgrade to meet enterprise standards?')">
+                <button class="qa-chip"
+                    onclick="setQuickQuestion('Which computers need an urgent RAM or CPU upgrade to meet enterprise standards?')">
                     ⚡ RAM/CPU upgrade candidates?
                 </button>
-                <button class="qa-chip" onclick="setQuickQuestion('What is the projected storage exhaustion timeline for 2F-S03?')">
-                    💾 2F-S03 storage timeline?
+                {% if at_risk_systems and at_risk_systems|length > 0 %}
+                <button class="qa-chip"
+                    onclick="setQuickQuestion('What is the projected storage exhaustion timeline for {{ at_risk_systems[0].computer_name }}?')">
+                    💾 {{ at_risk_systems[0].computer_name }} storage timeline?
                 </button>
-                <button class="qa-chip" onclick="setQuickQuestion('Generate a 3-point action plan for the IT team to prevent outages this month.')">
+                {% else %}
+                <button class="qa-chip"
+                    onclick="setQuickQuestion('What are the storage exhaustion timelines across monitored systems?')">
+                    💾 Storage exhaustion timelines?
+                </button>
+                {% endif %}
+                <button class="qa-chip"
+                    onclick="setQuickQuestion('Generate a 3-point action plan for the IT team to prevent outages this month.')">
                     🎯 3-Point preventative plan?
                 </button>
             </div>
 
             <form id="ai-ask-form" onsubmit="submitAIQuestion(event)">
                 <div class="qa-input-wrapper">
-                    <input type="text" id="ai-question-input" class="qa-input" placeholder="Type your infrastructure question (e.g. Which drive will fail first?)..." required>
+                    <input type="text" id="ai-question-input" class="qa-input"
+                        placeholder="Type your infrastructure question (e.g. Which drive will fail first?)..." required>
                     <button type="submit" class="btn btn-ai-primary" id="btn-ask-submit">
                         <span id="ask-btn-text">Ask AI</span>
                         <span class="btn-spinner" id="ask-spinner" style="display:none;">⏳</span>

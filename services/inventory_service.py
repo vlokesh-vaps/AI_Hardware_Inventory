@@ -300,13 +300,14 @@ class InventoryService:
                 recommendations.append(rec_dict)
         return recommendations
 
-    def get_kpis(self) -> Dict[str, int]:
-        """Calculates dashboard summary metrics."""
+    def get_kpis(self) -> Dict[str, Any]:
+        """Calculates dashboard summary metrics and health percentage."""
         assets = self.get_assets()
         total_assets = len(assets)
         healthy = 0
         warning = 0
         critical = 0
+        unknown = 0
         upgrade_count = 0
 
         for a in assets:
@@ -317,17 +318,33 @@ class InventoryService:
                 warning += 1
             elif overall == "CRITICAL":
                 critical += 1
+            else:
+                unknown += 1
             upgrade_count += a.get("health", {}).get("upgrade_required_count", 0)
 
         changes = self.get_changes()
         storage_alerts = len(self.get_storage_alerts())
+        health_percent = round((healthy / total_assets * 100), 1) if total_assets > 0 else 0.0
 
         return {
             "total_assets": total_assets,
             "healthy": healthy,
             "warning": warning,
             "critical": critical,
+            "unknown": unknown,
+            "health_percent": health_percent,
             "hardware_changes": len(changes),
             "storage_alerts": storage_alerts,
             "upgrade_required": upgrade_count
         }
+
+    def get_hardware_family_distribution(self) -> Dict[str, int]:
+        """Categorizes assets by hardware family/manufacturer for analytical distribution."""
+        assets = self.get_assets()
+        distribution: Dict[str, int] = {}
+        for a in assets:
+            mfg = a.get("asset", {}).get("manufacturer", "Unknown").strip()
+            if not mfg or mfg == "N/A":
+                mfg = "Generic / Custom"
+            distribution[mfg] = distribution.get(mfg, 0) + 1
+        return distribution

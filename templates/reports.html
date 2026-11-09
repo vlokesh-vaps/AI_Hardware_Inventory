@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Infrastructure Audit & Reports | Control Center{% endblock %}
+{% block breadcrumb %}Reports & Exports{% endblock %}
+
+{% block content %}
+<div class="reports-page-viewport">
+    <div class="control-header-panel">
+        <div class="panel-left">
+            <div class="panel-subtitle">AUDIT COMPLIANCE & ASSET DOCUMENTATION</div>
+            <h1 class="panel-title">Fleet Reports & Audit Generation</h1>
+            <p class="panel-description">Generate comprehensive inventory snapshots, capacity alerts summaries, and export datasets in standardized formats for enterprise change management and audit compliance.</p>
+        </div>
+        <div class="panel-right">
+            <a href="{{ url_for('api_reports_export') }}" target="_blank" class="btn btn-primary" id="btn-export-json">
+                <span>⬇ Download Full JSON Audit</span>
+            </a>
+            <button onclick="window.print()" class="btn btn-secondary">
+                <span>🖶 Print / Save PDF</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Summary Statistics Grid -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">TOTAL AUDITED ENDPOINTS</span><span>📋</span></div>
+            <div class="kpi-value-row"><span class="kpi-number">{{ kpis.total_assets|default(0) }}</span></div>
+            <div class="kpi-footer">Cataloged in current dataset</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">OVERALL FLEET HEALTH</span><span>🛡️</span></div>
+            <div class="kpi-value-row"><span class="kpi-number text-success">{{ kpis.health_percent|default(0) }}%</span></div>
+            <div class="kpi-footer">{{ kpis.healthy|default(0) }} systems healthy</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">ACTIVE CAPACITY WARNINGS</span><span>💾</span></div>
+            <div class="kpi-value-row"><span class="kpi-number text-warning">{{ storage_alerts|length }}</span></div>
+            <div class="kpi-footer">Partitions requiring attention</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-header"><span class="kpi-label">PENDING UPGRADE RECS</span><span>⚙</span></div>
+            <div class="kpi-value-row"><span class="kpi-number text-info">{{ recommendations|length }}</span></div>
+            <div class="kpi-footer">Hardware improvements queued</div>
+        </div>
+    </div>
+
+    <!-- Fleet Inventory Audit Table -->
+    <section class="content-card">
+        <div class="card-header">
+            <div>
+                <div class="section-kicker">INVENTORY MASTER LEDGER</div>
+                <h3 class="card-title">Endpoint Configuration Matrix</h3>
+            </div>
+            <span class="badge badge-neutral">{{ assets|length }} Records</span>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Computer</th>
+                        <th>IP Address</th>
+                        <th>Manufacturer / Model</th>
+                        <th>Operating System</th>
+                        <th>RAM</th>
+                        <th>Disks</th>
+                        <th>Health</th>
+                        <th>Last Verified</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in assets %}
+                    {% set info = a.asset %}
+                    {% set health = a.health %}
+                    <tr>
+                        <td><strong>{{ info.computer_name }}</strong></td>
+                        <td><code>{{ info.ip_address }}</code></td>
+                        <td>{{ info.manufacturer }} &mdash; {{ info.model }}</td>
+                        <td>{{ a.os.name|default('Windows') }}</td>
+                        <td>{{ a.total_ram_gb }} GB</td>
+                        <td>{{ a.storage|length }}</td>
+                        <td><span class="status-badge badge-{{ health.overall|lower }}">{{ health.overall }}</span></td>
+                        <td>{{ info.report_date }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Capacity Alerts Summary -->
+    <section class="content-card">
+        <div class="card-header">
+            <div>
+                <div class="section-kicker">EXCEPTION AUDIT</div>
+                <h3 class="card-title">Storage & Hardware Threshold Exceptions</h3>
+            </div>
+            <span class="badge badge-warning">{{ storage_alerts|length }} Active</span>
+        </div>
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Computer</th>
+                        <th>Volume</th>
+                        <th>Free Space</th>
+                        <th>Used Space</th>
+                        <th>Total Size</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sa in storage_alerts %}
+                    <tr>
+                        <td><strong>{{ sa.computer_name }}</strong></td>
+                        <td><code>{{ sa.drive_letter }}</code> ({{ sa.volume_name }})</td>
+                        <td><strong class="text-danger">{{ sa.free_percentage }}%</strong> ({{ sa.free_space_gb }} GB)</td>
+                        <td>{{ sa.used_space_gb }} GB</td>
+                        <td>{{ sa.total_size_gb }} GB</td>
+                        <td><span class="status-badge badge-{{ sa.status|lower }}">{{ sa.status }}</span></td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-muted text-center" style="padding: 24px;">No active storage capacity threshold exceptions found.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
+

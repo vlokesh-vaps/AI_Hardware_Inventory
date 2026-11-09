@@ -1,8 +1,11 @@
+
 """
 Flask Application for Hardware Inventory Dashboard.
 Provides web UI routes, REST API endpoints, and centralized request handling.
 """
 from pathlib import Path
+import time
+from datetime import datetime
 from flask import (
     Flask,
     render_template,
@@ -24,7 +27,8 @@ from config import (
     monitoring_logger,
     predictive_logger,
     ai_logger,
-    error_logger
+    error_logger,
+    DEBUG
 )
 from services.inventory_service import InventoryService
 from services.monitoring_service import MonitoringService
@@ -67,17 +71,28 @@ def create_app() -> Flask:
             recent_changes = inventory_service.get_changes()[:6]
             storage_alerts = inventory_service.get_storage_alerts()
 
-            # Map monitoring targets for asset table badges
+            # Map monitoring targets for asset table badges and summarize live fleet telemetry
             monitoring_map = {}
+            monitored_online_count = 0
+            monitored_total_count = 0
+            live_targets_sample = []
             try:
                 targets = monitoring_service.get_targets()
+                monitored_total_count = len(targets)
+                monitored_online_count = sum(1 for t in targets if t.get("online"))
                 for a in assets:
                     t = monitoring_service.link_asset_to_target(a, targets)
                     c_name = a.get("asset", {}).get("computer_name")
                     if c_name and t:
                         monitoring_map[c_name] = t
+                live_targets_sample = targets[:6]
             except Exception as e:
                 monitoring_logger.warning(f"Failed to load monitoring map for dashboard: {e}")
+
+            # Health timeline trend & hardware distribution for analytics charts
+            health_timeline = predictive_service.get_health_status_over_time()
+            hardware_families = inventory_service.get_hardware_family_distribution()
+            runway_projections = predictive_service.get_storage_runway_projections()
 
             return render_template(
                 "dashboard.html",
@@ -86,12 +101,32 @@ def create_app() -> Flask:
                 recent_changes=recent_changes,
                 storage_alerts=storage_alerts,
                 monitoring_map=monitoring_map,
-                at_risk_systems=predictive_service.get_top_at_risk_systems(limit=3)
+                monitored_online_count=monitored_online_count,
+                monitored_total_count=monitored_total_count,
+                live_targets_sample=live_targets_sample,
+                health_timeline=health_timeline,
+                hardware_families=hardware_families,
+                runway_projections=runway_projections,
+                at_risk_systems=predictive_service.get_top_at_risk_systems(limit=4)
             )
         except Exception as e:
             error_logger.exception("Error rendering dashboard")
             flash(f"Error loading dashboard: {str(e)}", "error")
-            return render_template("dashboard.html", assets=[], kpis={}, recent_changes=[], storage_alerts=[], monitoring_map={}, at_risk_systems=[])
+            return render_template(
+                "dashboard.html",
+                assets=[],
+                kpis={},
+                recent_changes=[],
+                storage_alerts=[],
+                monitoring_map={},
+                monitored_online_count=0,
+                monitored_total_count=0,
+                live_targets_sample=[],
+                health_timeline={"dates": [], "healthy_series": [], "warning_series": [], "critical_series": [], "unknown_series": [], "timeline": []},
+                hardware_families={},
+                runway_projections={"critical_count": 0, "warning_count": 0, "total_monitored_drives": 0, "projections": []},
+                at_risk_systems=[]
+            )
 
     @app.route("/pc/<computer_name>")
     def pc_details(computer_name: str):
@@ -330,6 +365,100 @@ def create_app() -> Flask:
                 runway_projections={"critical_count": 0, "warning_count": 0, "total_monitored_drives": 0, "projections": []},
                 ai_insights={"content": "AI Insights are currently compiling or temporarily unavailable.", "model": "N/A", "generated_at": "N/A"}
             )
+
+    @app.route("/reports")
+    def reports_dashboard():
+        """Infrastructure audit, snapshot inventory breakdown, and export center."""
+        try:
+            assets = inventory_service.get_assets()
+            kpis = inventory_service.get_kpis()
+            storage_alerts = inventory_service.get_storage_alerts()
+            recommendations = inventory_service.get_upgrade_recommendations()
+            hardware_families = inventory_service.get_hardware_family_distribution()
+            changes_all = inventory_service.get_changes()
+            return render_template(
+                "reports.html",
+                assets=assets,
+                kpis=kpis,
+                storage_alerts=storage_alerts,
+                recommendations=recommendations,
+                hardware_families=hardware_families,
+                changes_count=len(changes_all)
+            )
+        except Exception as e:
+            error_logger.exception("Error rendering reports dashboard")
+            flash(f"Error loading reports: {str(e)}", "error")
+            return render_template("reports.html", assets=[], kpis={}, storage_alerts=[], recommendations=[], hardware_families={}, changes_count=0)
+
+    @app.route("/settings")
+    def settings_page():
+        """Control Center system configurations, monitoring health thresholds, and connection status."""
+        from config import (
+            PROMETHEUS_URL,
+            PROMETHEUS_TIMEOUT,
+            MONITORING_CACHE_TTL_SECONDS,
+            LOW_STORAGE_WARNING_PERCENT,
+            LOW_STORAGE_CRITICAL_PERCENT,
+            RECOMMENDED_MIN_RAM_GB,
+            RECOMMENDED_MIN_CPU_CORES,
+            NVIDIA_BASE_URL,
+            NVIDIA_MODEL,
+            NVIDIA_API_KEY,
+            AI_INSIGHTS_CACHE_TTL_SECONDS,
+            MONITORED_SERVICES,
+            MONITORED_PROCESSES
+        )
+        settings_info = {
+            "prometheus": {
+                "url": PROMETHEUS_URL,
+                "timeout": PROMETHEUS_TIMEOUT,
+                "cache_ttl": MONITORING_CACHE_TTL_SECONDS,
+                "status": "Configured" if PROMETHEUS_URL else "Not Set"
+            },
+            "thresholds": {
+                "storage_warning_pct": LOW_STORAGE_WARNING_PERCENT,
+                "storage_critical_pct": LOW_STORAGE_CRITICAL_PERCENT,
+                "min_ram_gb": RECOMMENDED_MIN_RAM_GB,
+                "min_cpu_cores": RECOMMENDED_MIN_CPU_CORES
+            },
+            "ai": {
+                "base_url": NVIDIA_BASE_URL,
+                "model": NVIDIA_MODEL,
+                "has_key": bool(NVIDIA_API_KEY and len(NVIDIA_API_KEY) > 5),
+                "cache_ttl": AI_INSIGHTS_CACHE_TTL_SECONDS
+            },
+            "monitored_services": MONITORED_SERVICES,
+            "monitored_processes": MONITORED_PROCESSES
+        }
+        return render_template("settings.html", settings=settings_info)
+
+    @app.route("/api/reports/export", methods=["GET"])
+    def api_reports_export():
+        """Exports a standardized fleet inventory and health summary as JSON for audit compliance."""
+        assets = inventory_service.get_assets()
+        kpis = inventory_service.get_kpis()
+        alerts = inventory_service.get_storage_alerts()
+        recs = inventory_service.get_upgrade_recommendations()
+        return jsonify({
+            "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "kpis": kpis,
+            "total_assets": len(assets),
+            "storage_alerts_count": len(alerts),
+            "recommendations_count": len(recs),
+            "assets": [
+                {
+                    "computer_name": a.get("asset", {}).get("computer_name"),
+                    "ip_address": a.get("asset", {}).get("ip_address"),
+                    "manufacturer": a.get("asset", {}).get("manufacturer"),
+                    "model": a.get("asset", {}).get("model"),
+                    "os": a.get("os", {}).get("name"),
+                    "total_ram_gb": a.get("total_ram_gb"),
+                    "health_status": a.get("health", {}).get("overall"),
+                    "report_date": a.get("asset", {}).get("report_date")
+                }
+                for a in assets
+            ]
+        })
 
     # -------------------------------------------------------------
     # REST API ENDPOINTS
@@ -608,4 +737,4 @@ def create_app() -> Flask:
 if __name__ == "__main__":
     application = create_app()
     app_logger.info("Starting Hardware Inventory web server on http://127.0.0.1:5000")
-    application.run(host="0.0.0.0", port=5000, debug=True)
+    application.run(host="0.0.0.0", port=5000, debug=DEBUG)
