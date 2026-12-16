@@ -23,18 +23,17 @@
                 <div class="navbar-brand-section">
                     <a href="{{ url_for('dashboard') }}" class="navbar-brand">
                         <span class="brand-shield">❖</span>
-                        <span class="brand-text">VAPS<strong>VMS INV</strong></span>
+                        <span class="brand-text"><strong>System Monitoring</strong></span>
                     </a>
                     <div class="navbar-context-pill">
                         <span class="pulse-indicator"></span>
-                        <span class="context-label">Production Fleet</span>
+                        <span class="context-label">Monitoring and Health</span>
                     </div>
                 </div>
 
                 <div class="navbar-actions-section">
                     <div class="quick-status-chip">
                         <span class="telemetry-pulse"></span>
-                        <span>Prometheus Pipeline Active</span>
                     </div>
                     <a href="{{ url_for('upload_page') }}" class="btn btn-sm btn-primary">
                         <span>+ Ingest Report</span>
@@ -50,7 +49,6 @@
             <!-- Horizontal Enterprise Navigation Bar: Core Operations & Telemetry & Intelligence -->
             <nav class="navbar-nav-horizontal" id="navbar-nav-menu">
                 <div class="nav-horizontal-links">
-                    <span class="nav-group-pill">Core Operations</span>
                     <a href="{{ url_for('dashboard') }}"
                         class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}" id="nav-overview">
                         <span class="nav-icon">◫</span>
@@ -111,10 +109,6 @@
                     <span class="breadcrumb-separator">/</span>
                     <span class="breadcrumb-current">{% block breadcrumb %}Overview{% endblock %}</span>
                 </div>
-                <div class="sub-meta">
-                    <span>Computer</span> &bull;
-                    <span>Monitoring and Maintenance</span>
-                </div>
             </div>
 
             <!-- Global Toast Container -->
@@ -142,7 +136,6 @@
             <!-- Enterprise Footer Bar (Administration & System Links) -->
             <footer class="footer-bar">
                 <div class="footer-left">
-                    <span class="footer-section-tag">Administration</span>
                     <a href="{{ url_for('reports_dashboard') }}"
                         class="footer-nav-link {% if request.endpoint == 'reports_dashboard' %}active{% endif %}" id="footer-nav-reports">
                         <span class="nav-icon">📋</span>
@@ -156,10 +149,6 @@
                     <a href="{{ url_for('upload_page') }}" class="footer-upload-btn" id="footer-upload-action">
                         <span>+ Ingest Health Report</span>
                     </a>
-                </div>
-                <div class="footer-right">
-                    <span class="footer-meta-tag"> Windows Exporter</span>
-                    <span class="footer-version-tag">v2.4 Enterprise Control</span>
                 </div>
             </footer>
         </div>
