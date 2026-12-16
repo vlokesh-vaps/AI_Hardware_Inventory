@@ -6,6 +6,7 @@ Designed with a repository pattern to allow future migration to PostgreSQL.
 import json
 import re
 import shutil
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Tuple
 
@@ -15,10 +16,12 @@ from config import (
     SNAPSHOTS_DIR,
     NORMALIZED_DIR,
     CHANGES_DIR,
+    USER_MAPPINGS_FILE,
     app_logger,
     error_logger,
     change_logger
 )
+from models.schemas import ComputerUserMapping
 from parser.txt_parser import TxtParser
 from parser.normalizer import DataNormalizer
 from parser.change_detector import HardwareChangeDetector
@@ -27,11 +30,12 @@ from services.health_service import HealthService
 class InventoryService:
     """Repository service providing isolated data access and business logic for hardware inventory."""
 
-    def __init__(self):
+    def __init__(self, user_mappings_file: Optional[Path] = None):
         self.parser = TxtParser()
         self.normalizer = DataNormalizer()
         self.change_detector = HardwareChangeDetector()
         self.health_service = HealthService()
+        self.user_mappings_file = Path(user_mappings_file) if user_mappings_file else USER_MAPPINGS_FILE
         self.ensure_directories()
 
     @staticmethod
@@ -226,7 +230,8 @@ class InventoryService:
         return history
 
     def get_assets(self) -> List[Dict[str, Any]]:
-        """Returns a list of all active computer assets with their latest specs and health."""
+        """Returns a list of all active computer assets with their latest specs, health, and user mapping."""
+        mappings = self.get_user_mappings()
         assets = []
         for norm_file in NORMALIZED_DIR.glob("*.json"):
             try:
@@ -238,12 +243,112 @@ class InventoryService:
                         health = self.health_service.evaluate_health(data)
                         data["health"] = health
 
+                    comp_name = data.get("asset", {}).get("computer_name", "")
+                    if comp_name and comp_name in mappings:
+                        data["user_mapping"] = mappings[comp_name]
+                    else:
+                        data["user_mapping"] = None
+
                     assets.append(data)
             except Exception as e:
                 error_logger.error(f"Error loading asset from {norm_file}: {e}")
 
         assets.sort(key=lambda a: a.get("asset", {}).get("computer_name", "").lower())
         return assets
+
+    def get_user_mappings(self) -> Dict[str, Dict[str, Any]]:
+        """Reads computer-to-user mappings from JSON storage."""
+        if not self.user_mappings_file.exists():
+            return {}
+        try:
+            with open(self.user_mappings_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+        except Exception as e:
+            error_logger.error(f"Failed to read user mappings from {self.user_mappings_file}: {e}")
+            return {}
+
+    def get_mapping_for_computer(self, computer_name: str) -> Optional[Dict[str, Any]]:
+        """Returns the user mapping for a specific computer, if present."""
+        if not computer_name:
+            return None
+        mappings = self.get_user_mappings()
+        target = computer_name.strip()
+        if target in mappings:
+            return mappings[target]
+        for key, val in mappings.items():
+            if key.lower() == target.lower():
+                return val
+        return None
+
+    def _write_user_mappings(self, mappings: Dict[str, Dict[str, Any]]) -> None:
+        """Persists user mappings dictionary atomically to disk."""
+        self.user_mappings_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp_file = self.user_mappings_file.with_suffix(".tmp")
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(mappings, f, indent=2)
+        tmp_file.replace(self.user_mappings_file)
+
+    def save_computer_user_mapping(
+        self,
+        computer_name: str,
+        user_name: str,
+        department: str = "",
+        notes: str = ""
+    ) -> Tuple[bool, str, Dict[str, Any]]:
+        """Creates or updates a computer-to-user mapping."""
+        comp = (computer_name or "").strip()
+        user = (user_name or "").strip()
+        dept = (department or "").strip()
+        note = (notes or "").strip()
+
+        if not comp:
+            return False, "Computer name is required.", {}
+        if not user:
+            return False, "User name is required.", {}
+
+        mappings = self.get_user_mappings()
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        existing = mappings.get(comp, {})
+        assigned_at = existing.get("assigned_at") or now_str
+
+        mapping = ComputerUserMapping(
+            computer_name=comp,
+            user_name=user,
+            department=dept,
+            notes=note,
+            assigned_at=assigned_at,
+            updated_at=now_str
+        ).to_dict()
+
+        mappings[comp] = mapping
+        self._write_user_mappings(mappings)
+        app_logger.info(f"Updated computer-user mapping: {comp} -> {user}")
+        return True, f"Assigned '{user}' to '{comp}'.", mapping
+
+    def delete_computer_user_mapping(self, computer_name: str) -> Tuple[bool, str]:
+        """Removes the user mapping for a computer."""
+        comp = (computer_name or "").strip()
+        if not comp:
+            return False, "Computer name is required."
+
+        mappings = self.get_user_mappings()
+        matched_key = None
+        if comp in mappings:
+            matched_key = comp
+        else:
+            for k in mappings:
+                if k.lower() == comp.lower():
+                    matched_key = k
+                    break
+
+        if not matched_key:
+            return False, f"No user mapping found for '{comp}'."
+
+        del mappings[matched_key]
+        self._write_user_mappings(mappings)
+        app_logger.info(f"Removed computer-user mapping for {matched_key}")
+        return True, f"Unassigned user from '{matched_key}'."
 
     def get_changes(self, filters: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
         """Returns hardware changes, optionally filtered by computer, component, change_type, date."""

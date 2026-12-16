@@ -132,7 +132,7 @@ function initPredictiveCharts(timelineData, runwayData) {
                     tooltip: {
                         backgroundColor: '#1e293b',
                         callbacks: {
-                            label: function(ctx) {
+                            label: function (ctx) {
                                 const idx = ctx.dataIndex;
                                 const item = topRunways[idx];
                                 return `Runway: ${item.days_remaining} days (~${item.daily_burn_gb} GB/day burn)`;
@@ -510,7 +510,7 @@ function appendChatBubbleToDOM(role, content, timeStr, isMarkdown = true, msgInd
         copyBtn.type = 'button';
         copyBtn.title = 'Copy response text';
         copyBtn.innerHTML = '📋 Copy';
-        copyBtn.onclick = function() {
+        copyBtn.onclick = function () {
             navigator.clipboard.writeText(content).then(() => {
                 copyBtn.innerHTML = '✓ Copied';
                 setTimeout(() => { copyBtn.innerHTML = '📋 Copy'; }, 2000);
@@ -607,7 +607,7 @@ function clearChatHistory() {
     chatHistory = [];
     try {
         sessionStorage.removeItem(CHAT_STORAGE_KEY);
-    } catch (e) {}
+    } catch (e) { }
 
     const container = document.getElementById('chat-messages-container');
     if (container) {

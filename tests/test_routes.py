@@ -23,6 +23,13 @@ def test_dashboard_route(client):
     assert b"Computer System Changes" in response.data
     assert b"Detected events" in response.data
 
+def test_inventory_route(client):
+    response = client.get("/inventory")
+    assert response.status_code == 200
+    assert b"Asset Inventory" in response.data
+    assert b"PC Inventory" in response.data
+    assert b"pc-inventory-table" in response.data
+
 def test_changes_route(client):
     response = client.get("/changes")
     assert response.status_code == 200

@@ -155,6 +155,30 @@ def test_api_ai_chat_success_multiturn(client):
         assert data["model"] == "mistralai/mistral-nemotron"
 
 
+def test_api_ai_chat_accepts_null_system_filter(client):
+    """A null optional system filter should be treated as no filter."""
+    messages_payload = [{"role": "user", "content": "Show storage partitions."}]
+
+    with patch("services.ai_insight_service.AIInsightService.chat_hardware_assistant") as mock_chat:
+        mock_chat.return_value = {
+            "message": {"role": "assistant", "content": "No system filter applied."},
+            "model": "mistralai/mistral-nemotron",
+            "elapsed_seconds": 0.50,
+            "timestamp": 1794208500,
+            "system_filter": None,
+            "success": True
+        }
+
+        resp = client.post("/api/ai/chat", json={
+            "messages": messages_payload,
+            "system": None
+        })
+
+        assert resp.status_code == 200
+        mock_chat.assert_called_once()
+        assert mock_chat.call_args.kwargs.get("system_context_filter") is None
+
+
 def test_api_ai_chat_with_system_filter(client):
     """Verifies system filter scoping on /api/ai/chat."""
     messages_payload = [{"role": "user", "content": "Show storage partitions."}]

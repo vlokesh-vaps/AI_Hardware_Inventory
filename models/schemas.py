@@ -187,3 +187,15 @@ class HealthStatus:
         d = asdict(self)
         d["recommendations"] = [r.to_dict() if hasattr(r, "to_dict") else r for r in self.recommendations]
         return d
+
+@dataclass
+class ComputerUserMapping:
+    computer_name: str
+    user_name: str
+    department: str = ""
+    notes: str = ""
+    assigned_at: str = ""
+    updated_at: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)

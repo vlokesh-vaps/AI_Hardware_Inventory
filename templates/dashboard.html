@@ -12,10 +12,10 @@
         </div>
         <div class="header-actions">
             <a href="{{ url_for('upload_page') }}" class="btn btn-primary" id="btn-upload-top">
-                <span>Γ¼å</span> Upload Reports
+                <span>&#128228;</span> Upload Reports
             </a>
             <a href="{{ url_for('dashboard') }}" class="btn btn-secondary" title="Refresh Dashboard">
-                <span>≡ƒöä</span> Refresh
+                <span>&#128260;</span> Refresh
             </a>
         </div>
     </div>
@@ -73,14 +73,14 @@
         <div class="spotlight-header">
             <div class="spotlight-title-group">
                 <span class="spotlight-badge">
-                    <span class="ai-sparkle-icon">Γ£¿</span> Autonomous AI &bull; NVIDIA Nemotron
+                    <span class="ai-sparkle-icon">&#10024;</span> Autonomous AI &bull; NVIDIA Nemotron
                 </span>
                 <h2 class="spotlight-title">Predictive Failure Risk & AI Diagnostics</h2>
                 <p class="spotlight-desc">Proactive multi-factor risk scores and storage depletion warnings before hardware outages occur.</p>
             </div>
             <div class="spotlight-actions">
                 <a href="{{ url_for('predictive_dashboard') }}" class="btn btn-ai-primary">
-                    <span>ΓÜí</span> Open Predictive & AI Center &rarr;
+                    <span>&#9889;</span> Open Predictive & AI Center &rarr;
                 </a>
             </div>
         </div>
@@ -115,13 +115,13 @@
         </div>
         {% else %}
         <div class="spotlight-empty">
-            <span>Γ£à</span> All monitored systems currently operating with normal predictive risk margins.
+            <span>&#9989;</span> All monitored systems currently operating with normal predictive risk margins.
         </div>
         {% endif %}
     </div>
 
     <!-- PC Inventory Table Section -->
-    <div class="content-card" id="pc-table">
+    <!--<div class="content-card" id="pc-table">
         <div class="card-header">
             <div class="card-title-group">
                 <h2 class="card-title">PC Inventory</h2>
@@ -129,7 +129,7 @@
             </div>
             <div class="table-filters">
                 <div class="search-box">
-                    <span class="search-icon">≡ƒöì</span>
+                    <span class="search-icon">&#128269;</span>
                     <input type="text" id="pc-search-input" placeholder="Search by computer, IP, manufacturer, or model..." class="form-control">
                 </div>
                 <div class="btn-group" id="health-filter-buttons">
@@ -225,7 +225,7 @@
                     <tr>
                         <td colspan="10" class="table-empty">
                             <div class="empty-state">
-                                <span class="empty-icon">≡ƒôé</span>
+                                <span class="empty-icon">&#128193;</span>
                                 <h3>No hardware reports found</h3>
                                 <p>Import Windows health-check .txt files to view your hardware inventory.</p>
                                 <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">Upload TXT Report</a>
@@ -237,7 +237,7 @@
             </table>
         </div>
     </div>
-
+-->
     <!-- Bottom Highlights Grid: Changes & Alerts -->
     <div class="grid-two-col">
         <!-- Recent Hardware Changes Card -->
@@ -302,7 +302,7 @@
                 </div>
                 {% else %}
                 <div class="empty-state-sm">
-                    <p class="text-muted">Γ£ô All drives across all computers have healthy free capacity.</p>
+                    <p class="text-muted">&#10004; All drives across all computers have healthy free capacity.</p>
                 </div>
                 {% endif %}
             </div>

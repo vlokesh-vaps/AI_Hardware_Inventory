@@ -186,6 +186,21 @@
                     <tr><th>System Type</th><td>{{ asset.system_type }}</td></tr>
                     <tr><th>Domain / Workgroup</th><td>{{ asset.domain_workgroup }}</td></tr>
                     <tr><th>Logged In User</th><td>{{ asset.logged_user }}</td></tr>
+                    <tr>
+                        <th>Assigned User</th>
+                        <td>
+                            {% if user_mapping %}
+                            <strong>{{ user_mapping.user_name }}</strong>
+                            {% if user_mapping.department %}
+                            <span class="cell-badge">{{ user_mapping.department }}</span>
+                            {% endif %}
+                            <a href="{{ url_for('computers_page', computer=asset.computer_name) }}" class="btn btn-sm btn-outline" style="margin-left: 8px;">Edit</a>
+                            {% else %}
+                            <span class="text-muted">Unassigned</span>
+                            <a href="{{ url_for('computers_page', computer=asset.computer_name) }}" class="btn btn-sm btn-outline" style="margin-left: 8px;">Assign User</a>
+                            {% endif %}
+                        </td>
+                    </tr>
                     <tr><th>Primary IP</th><td><code>{{ asset.ip_address }}</code></td></tr>
                     <tr><th>All IPv4 Addresses</th><td><code>{{ asset.all_ip_addresses }}</code></td></tr>
                 </table>
@@ -655,7 +670,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function pollMini() {
         if (document.hidden) return;
-        fetch(`/api/monitoring/${encodeURIComponent(instance)}/current`)
+        const basePath = window.APP_BASE_PATH || '';
+        fetch(`${basePath}/api/monitoring/${encodeURIComponent(instance)}/current`)
             .then(res => res.json())
             .then(data => {
                 if (!data || !data.metrics) return;

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Asset Inventory | Hardware Inventory{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div class="header-titles">
+            <h1 class="page-title">Asset Inventory</h1>
+            <p class="page-subtitle">Hardware specifications and health status for monitored systems</p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ url_for('upload_page') }}" class="btn btn-primary">
+                <span>&#128228;</span> Upload Reports
+            </a>
+        </div>
+    </div>
+
+    <div class="content-card" id="pc-table">
+        <div class="card-header">
+            <div class="card-title-group">
+                <h2 class="card-title">PC Inventory</h2>
+                <span class="badge badge-neutral" id="pc-count-badge">{{ assets|length }} systems</span>
+            </div>
+            <div class="table-filters">
+                <div class="search-box">
+                    <input type="text" id="pc-search-input" aria-label="Search inventory" placeholder="Search by computer, IP, manufacturer, or model..." class="form-control">
+                </div>
+                <div class="btn-group" id="health-filter-buttons">
+                    <button class="btn btn-filter active" type="button" data-filter="all">All</button>
+                    <button class="btn btn-filter" type="button" data-filter="HEALTHY">Healthy</button>
+                    <button class="btn btn-filter" type="button" data-filter="WARNING">Warning</button>
+                    <button class="btn btn-filter" type="button" data-filter="CRITICAL">Critical</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table" id="pc-inventory-table">
+                <thead>
+                    <tr>
+                        <th>Computer</th>
+                        <th>Assigned User</th>
+                        <th>Monitoring</th>
+                        <th>IP Address</th>
+                        <th>Manufacturer</th>
+                        <th>Model</th>
+                        <th>CPU</th>
+                        <th>RAM</th>
+                        <th>Storage</th>
+                        <th>Health</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in assets %}
+                    {% set asset = item.asset %}
+                    {% set health = item.health %}
+                    {% set mapping = item.user_mapping %}
+                    <tr data-health="{{ health.overall }}" data-search="{{ asset.computer_name }} {{ mapping.user_name if mapping else '' }} {{ asset.ip_address }} {{ asset.manufacturer }} {{ asset.model }}">
+                        <td class="cell-primary">
+                            <a href="{{ url_for('pc_details', computer_name=asset.computer_name) }}" class="asset-name-link">
+                                {{ asset.computer_name }}
+                            </a>
+                            {% if asset.report_date != 'N/A' %}
+                            <span class="cell-subtext">{{ asset.report_date }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if mapping %}
+                            <span class="badge badge-healthy">{{ mapping.user_name }}</span>
+                            {% if mapping.department %}
+                            <span class="cell-subtext">{{ mapping.department }}</span>
+                            {% endif %}
+                            {% else %}
+                            <a href="{{ url_for('computers_page', computer=asset.computer_name) }}" class="text-muted" style="font-size: 12px;">Assign user &rarr;</a>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set target = monitoring_map.get(asset.computer_name) %}
+                            {% if target %}
+                            <a href="{{ url_for('monitoring_dashboard', instance=target.instance) }}" class="status-pill {% if target.online %}status-online{% else %}status-offline{% endif %}">
+                                <span class="status-dot"></span> {{ 'ONLINE' if target.online else 'OFFLINE' }}
+                            </a>
+                            {% else %}
+                            <span class="status-pill status-unmonitored"><span class="status-dot"></span> UNMONITORED</span>
+                            {% endif %}
+                        </td>
+                        <td><code>{{ asset.ip_address }}</code></td>
+                        <td>{{ asset.manufacturer }}</td>
+                        <td>{{ asset.model }}</td>
+                        <td>
+                            {% if item.cpu %}
+                            {{ item.cpu[0].name }}
+                            {% if item.cpu[0].cores %}
+                            <span class="cell-badge">{{ item.cpu[0].cores }}C / {{ item.cpu[0].threads }}T</span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted">N/A</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <strong>{{ item.total_ram_gb }} GB</strong>
+                            <span class="cell-subtext">({{ item.ram|length }} sticks)</span>
+                        </td>
+                        <td>
+                            {% if item.storage %}
+                            <strong>{{ item.storage|length }} physical disk{{ 's' if item.storage|length != 1 else '' }}</strong>
+                            {% if item.storage[0].media_type %}
+                            <span class="cell-badge">{{ item.storage[0].media_type }}</span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted">N/A</span>
+                            {% endif %}
+                        </td>
+                        <td><span class="status-badge badge-{{ health.overall|lower }}">{{ health.overall }}</span></td>
+                        <td>
+                            <a href="{{ url_for('pc_details', computer_name=asset.computer_name) }}" class="btn btn-sm btn-outline">
+                                View Details &rarr;
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="11" class="text-muted">No systems found. Upload a health-check report to add assets.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

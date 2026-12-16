@@ -8,6 +8,9 @@ from logging.handlers import RotatingFileHandler
 import os
 import secrets
 
+from dotenv import load_dotenv
+load_dotenv()  # Load environment variables from .env file if present
+
 # Base directory of the application
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -17,6 +20,7 @@ RAW_DIR = DATA_DIR / "raw"
 SNAPSHOTS_DIR = DATA_DIR / "snapshots"
 NORMALIZED_DIR = DATA_DIR / "normalized"
 CHANGES_DIR = DATA_DIR / "changes"
+USER_MAPPINGS_FILE = DATA_DIR / "user_mappings.json"
 UPLOADS_DIR = BASE_DIR / "uploads"
 LOGS_DIR = BASE_DIR / "logs"
 
@@ -27,6 +31,13 @@ for directory in [DATA_DIR, RAW_DIR, SNAPSHOTS_DIR, NORMALIZED_DIR, CHANGES_DIR,
 # Application Settings
 FLASK_ENV = os.environ.get("FLASK_ENV", "development").lower()
 DEBUG = os.environ.get("FLASK_DEBUG", "0").lower() in {"1", "true", "yes", "on"}
+HOST = os.environ.get("HOST", "0.0.0.0")
+PORT = int(os.environ.get("PORT", "5010"))
+
+_raw_prefix = os.environ.get("APP_PREFIX", "/aiinv").strip()
+if _raw_prefix and not _raw_prefix.startswith("/"):
+    _raw_prefix = f"/{_raw_prefix}"
+APP_PREFIX = _raw_prefix.rstrip("/")
 
 # Never ship a predictable application secret. Production deployments must set
 # SECRET_KEY explicitly; the generated fallback is only for local development.
@@ -34,7 +45,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY")
 if FLASK_ENV == "production" and not SECRET_KEY:
     raise RuntimeError("SECRET_KEY must be set when FLASK_ENV=production")
 SECRET_KEY = SECRET_KEY or secrets.token_hex(32)
-MAX_CONTENT_LENGTH = 32 * 1024 * 1024  # 32 MB max upload
+MAX_CONTENT_LENGTH = 100 * 1024 * 1024  # 100 MB max upload (matches Nginx client_max_body_size)
 ALLOWED_EXTENSIONS = {"txt"}
 
 # Hardware Health & Alert Thresholds
@@ -68,7 +79,7 @@ MONITORED_PROCESSES = [
 NVIDIA_BASE_URL = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
 NVIDIA_API_KEY = os.environ.get("NVIDIA_API_KEY", "").strip()
 NVIDIA_MODEL = os.environ.get("NVIDIA_MODEL", "mistralai/mistral-nemotron")
-AI_INSIGHTS_CACHE_TTL_SECONDS = int(os.environ.get("AI_INSIGHTS_CACHE_TTL_SECONDS", "3600"))
+AI_INSIGHTS_CACHE_TTL_SECONDS = int(os.environ.get("AI_INSIGHTS_CACHE_TTL_SECONDS", "5000"))
 
 # Predictive Analysis Risk Engine Configuration
 RISK_THRESHOLD_CRITICAL = 75

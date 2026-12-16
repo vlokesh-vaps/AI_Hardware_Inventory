@@ -23,7 +23,7 @@
                 <div class="navbar-brand-section">
                     <a href="{{ url_for('dashboard') }}" class="navbar-brand">
                         <span class="brand-shield">❖</span>
-                        <span class="brand-text">INFRA<strong>OPS</strong></span>
+                        <span class="brand-text">VAPS<strong>VMS INV</strong></span>
                     </a>
                     <div class="navbar-context-pill">
                         <span class="pulse-indicator"></span>
@@ -56,21 +56,27 @@
                         <span class="nav-icon">◫</span>
                         <span class="nav-title">1. Overview</span>
                     </a>
-                    <a href="{{ url_for('dashboard') }}#pc-table" class="nav-link" id="nav-inventory">
+                    <a href="{{ url_for('inventory_page') }}"
+                        class="nav-link {% if request.endpoint == 'inventory_page' %}active{% endif %}" id="nav-inventory">
                         <span class="nav-icon">🖳</span>
                         <span class="nav-title">2. Asset Inventory</span>
+                    </a>
+                    <a href="{{ url_for('computers_page') }}"
+                        class="nav-link {% if request.endpoint in ('computers_page', 'computer_mapping_submit') %}active{% endif %}" id="nav-computers">
+                        <span class="nav-icon">👤</span>
+                        <span class="nav-title">3. Computer Users</span>
                     </a>
                     <a href="{{ url_for('monitoring_dashboard') }}"
                         class="nav-link {% if request.endpoint == 'monitoring_dashboard' %}active{% endif %}"
                         id="nav-monitoring">
                         <span class="nav-icon">⚡</span>
-                        <span class="nav-title">3. Infrastructure Monitoring</span>
+                        <span class="nav-title">4. Infrastructure Monitoring</span>
                         <span class="nav-tag live-badge">LIVE</span>
                     </a>
                     <a href="{{ url_for('alerts') }}"
                         class="nav-link {% if request.endpoint == 'alerts' %}active{% endif %}" id="nav-alerts">
                         <span class="nav-icon">⚠</span>
-                        <span class="nav-title">4. Health & Alerts</span>
+                        <span class="nav-title">5. Health & Alerts</span>
                     </a>
 
                     <span class="nav-group-divider"></span>
@@ -79,17 +85,17 @@
                     <a href="{{ url_for('changes') }}"
                         class="nav-link {% if request.endpoint == 'changes' %}active{% endif %}" id="nav-changes">
                         <span class="nav-icon">⏱</span>
-                        <span class="nav-title">5. Hardware Changes</span>
+                        <span class="nav-title">6. Hardware Changes</span>
                     </a>
                     <a href="{{ url_for('predictive_dashboard') }}"
                         class="nav-link {% if request.endpoint == 'predictive_dashboard' %}active{% endif %}"
                         id="nav-predictive">
                         <span class="nav-icon">📈</span>
-                        <span class="nav-title">6. Predictive Analytics</span>
+                        <span class="nav-title">7. Predictive Analytics</span>
                     </a>
                     <a href="{{ url_for('predictive_dashboard') }}#ai-section" class="nav-link" id="nav-ai-assistant">
                         <span class="nav-icon">✦</span>
-                        <span class="nav-title">7. AI Assistant</span>
+                        <span class="nav-title">8. AI Assistant</span>
                         <span class="nav-tag ai-badge">NIM</span>
                     </a>
                 </div>
@@ -152,20 +158,17 @@
                     </a>
                 </div>
                 <div class="footer-right">
-                    <span class="footer-meta-tag">Pipeline B · Windows Exporter</span>
+                    <span class="footer-meta-tag"> Windows Exporter</span>
                     <span class="footer-version-tag">v2.4 Enterprise Control</span>
-                    <div class="footer-api-links">
-                        <a href="{{ url_for('api_assets') }}" target="_blank">/api/assets</a>
-                        <a href="{{ url_for('api_monitoring_targets') }}" target="_blank">/api/monitoring/targets</a>
-                        <a href="{{ url_for('api_predictive_timeline') }}" target="_blank">/api/predictive/timeline</a>
-                        <a href="{{ url_for('api_changes') }}" target="_blank">/api/changes</a>
-                    </div>
                 </div>
             </footer>
         </div>
     </div>
 
     <!-- Core Scripts -->
+    <script>
+        window.APP_BASE_PATH = {{ request.script_root | tojson }};
+    </script>
     <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>

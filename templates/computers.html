@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+
+{% block title %}Computer Users | Hardware Inventory{% endblock %}
+{% block breadcrumb %}Computer Users &amp; Mapping{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <div class="page-header">
+        <div class="header-titles">
+            <h1 class="page-title">Computer-to-User Mapping</h1>
+            <p class="page-subtitle">Assign computers to employee user names, departments, and location notes</p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ url_for('inventory_page') }}" class="btn btn-secondary">
+                <span>🖳</span> Asset Inventory
+            </a>
+            <a href="{{ url_for('api_computer_mappings_list') }}" target="_blank" class="btn btn-outline">
+                <span>⚡</span> Export Mappings JSON
+            </a>
+        </div>
+    </div>
+
+    <!-- Summary KPI Strip -->
+    <div class="monitoring-kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom: 24px;">
+        <div class="mon-kpi-card">
+            <div class="mon-kpi-header">
+                <span class="mon-kpi-title">Total Fleet Computers</span>
+                <span class="mon-kpi-icon">🖥️</span>
+            </div>
+            <div class="mon-kpi-value-row">
+                <span class="mon-kpi-val" id="kpi-total-computers">{{ total_count }}</span>
+            </div>
+            <div class="mon-kpi-footer">
+                <span class="text-muted">Discovered from health reports</span>
+            </div>
+        </div>
+
+        <div class="mon-kpi-card">
+            <div class="mon-kpi-header">
+                <span class="mon-kpi-title">Assigned to Users</span>
+                <span class="mon-kpi-icon">👤</span>
+            </div>
+            <div class="mon-kpi-value-row">
+                <span class="mon-kpi-val" id="kpi-assigned-computers">{{ assigned_count }}</span>
+            </div>
+            <div class="mon-kpi-footer">
+                <span class="text-muted">Active user mappings</span>
+            </div>
+        </div>
+
+        <div class="mon-kpi-card">
+            <div class="mon-kpi-header">
+                <span class="mon-kpi-title">Unassigned Systems</span>
+                <span class="mon-kpi-icon">⏳</span>
+            </div>
+            <div class="mon-kpi-value-row">
+                <span class="mon-kpi-val" id="kpi-unassigned-computers">{{ unassigned_count }}</span>
+            </div>
+            <div class="mon-kpi-footer">
+                <span class="text-muted">Pending user assignment</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Computer to User Form -->
+    <div class="content-card" id="mapping-form-card" style="margin-bottom: 24px;">
+        <div class="card-header">
+            <div class="card-title-group">
+                <h2 class="card-title"><span>🔗</span> Map Computer to User Name</h2>
+            </div>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('computer_mapping_submit') }}" id="computer-mapping-form">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end;">
+                    <div class="form-group">
+                        <label for="computer_name" class="form-label">Computer Name <span style="color: #ef4444;">*</span></label>
+                        <input type="text"
+                               name="computer_name"
+                               id="computer_name"
+                               list="computer-options"
+                               value="{{ selected_computer }}"
+                               class="form-control"
+                               placeholder="Select or type computer name..."
+                               required>
+                        <datalist id="computer-options">
+                            {% for item in assets %}
+                            <option value="{{ item.asset.computer_name }}">
+                                {{ item.asset.computer_name }} ({{ item.asset.ip_address }})
+                            </option>
+                            {% endfor %}
+                        </datalist>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="user_name" class="form-label">User Name <span style="color: #ef4444;">*</span></label>
+                        <input type="text"
+                               name="user_name"
+                               id="user_name"
+                               class="form-control"
+                               placeholder="e.g., Alex Johnson"
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="department" class="form-label">Department / Role</label>
+                        <input type="text"
+                               name="department"
+                               id="department"
+                               class="form-control"
+                               placeholder="e.g., Engineering, Finance">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="notes" class="form-label">Location / Notes</label>
+                        <input type="text"
+                               name="notes"
+                               id="notes"
+                               class="form-control"
+                               placeholder="e.g., Floor 3, Desk 12">
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; margin-top: 16px;">
+                    <button type="submit" class="btn btn-primary" id="btn-save-mapping">
+                        <span>💾</span> Assign User to Computer
+                    </button>
+                    <button type="button" class="btn btn-outline" id="btn-reset-mapping" onclick="resetMappingForm();">
+                        Clear Form
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Computer Inventory & User Mappings Table -->
+    <div class="content-card" id="computer-mappings-table-card">
+        <div class="card-header">
+            <div class="card-title-group">
+                <h2 class="card-title">Fleet User Assignments</h2>
+                <span class="badge badge-neutral" id="mapping-count-badge">{{ assets|length }} systems</span>
+            </div>
+            <div class="table-filters">
+                <div class="search-box">
+                    <input type="text"
+                           id="mapping-search-input"
+                           aria-label="Search computer or user mappings"
+                           placeholder="Search computer, user name, department..."
+                           class="form-control">
+                </div>
+                <div class="btn-group" id="mapping-filter-buttons">
+                    <button class="btn btn-filter active" type="button" data-filter="all">All</button>
+                    <button class="btn btn-filter" type="button" data-filter="assigned">Assigned</button>
+                    <button class="btn btn-filter" type="button" data-filter="unassigned">Unassigned</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table" id="computer-mappings-table">
+                <thead>
+                    <tr>
+                        <th>Computer Name</th>
+                        <th>Assigned User</th>
+                        <th>Department</th>
+                        <th>Location / Notes</th>
+                        <th>IP Address</th>
+                        <th>Model</th>
+                        <th>Health</th>
+                        <th>Last Updated</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in assets %}
+                    {% set asset = item.asset %}
+                    {% set health = item.health %}
+                    {% set mapping = item.user_mapping %}
+                    <tr data-assigned="{{ 'assigned' if mapping else 'unassigned' }}"
+                        data-search="{{ asset.computer_name }} {{ mapping.user_name if mapping else '' }} {{ mapping.department if mapping else '' }} {{ mapping.notes if mapping else '' }} {{ asset.ip_address }}">
+                        <td class="cell-primary">
+                            <a href="{{ url_for('pc_details', computer_name=asset.computer_name) }}" class="asset-name-link">
+                                {{ asset.computer_name }}
+                            </a>
+                        </td>
+                        <td>
+                            {% if mapping %}
+                            <span class="badge badge-healthy">{{ mapping.user_name }}</span>
+                            {% else %}
+                            <span class="text-muted">Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ mapping.department if mapping and mapping.department else '—' }}</td>
+                        <td>{{ mapping.notes if mapping and mapping.notes else '—' }}</td>
+                        <td><code>{{ asset.ip_address }}</code></td>
+                        <td>{{ asset.model }}</td>
+                        <td><span class="status-badge badge-{{ health.overall|lower }}">{{ health.overall }}</span></td>
+                        <td>
+                            {% if mapping and mapping.updated_at %}
+                            <span class="cell-subtext">{{ mapping.updated_at }}</span>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div style="display: flex; gap: 6px; align-items: center;">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline"
+                                        onclick="prefillMappingForm('{{ asset.computer_name|e }}', '{{ (mapping.user_name if mapping else '')|e }}', '{{ (mapping.department if mapping else '')|e }}', '{{ (mapping.notes if mapping else '')|e }}');">
+                                    {{ 'Edit' if mapping else 'Assign' }}
+                                </button>
+                                {% if mapping %}
+                                <form method="POST"
+                                      action="{{ url_for('computer_unassign_submit', computer_name=asset.computer_name) }}"
+                                      style="display: inline; margin: 0;">
+                                    <button type="submit" class="btn btn-sm btn-secondary" title="Remove user assignment">
+                                        Unassign
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-muted">No computers found in inventory. Upload a health-check report first, or use the form above to map a computer name directly.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function prefillMappingForm(computerName, userName, department, notes) {
+    document.getElementById("computer_name").value = computerName || "";
+    document.getElementById("user_name").value = userName || "";
+    document.getElementById("department").value = department || "";
+    document.getElementById("notes").value = notes || "";
+    document.getElementById("user_name").focus();
+    document.getElementById("mapping-form-card").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function resetMappingForm() {
+    document.getElementById("computer-mapping-form").reset();
+    document.getElementById("computer_name").value = "";
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+    const searchInput = document.getElementById("mapping-search-input");
+    const filterButtons = document.querySelectorAll("#mapping-filter-buttons .btn-filter");
+    const rows = document.querySelectorAll("#computer-mappings-table tbody tr[data-assigned]");
+    const countBadge = document.getElementById("mapping-count-badge");
+    let currentFilter = "all";
+
+    function applyTableFilters() {
+        const query = (searchInput ? searchInput.value : "").trim().toLowerCase();
+        let visibleCount = 0;
+
+        rows.forEach(function (row) {
+            const assignedState = row.getAttribute("data-assigned");
+            const searchText = (row.getAttribute("data-search") || "").toLowerCase();
+
+            const matchesFilter = currentFilter === "all" || assignedState === currentFilter;
+            const matchesSearch = !query || searchText.includes(query);
+
+            if (matchesFilter && matchesSearch) {
+                row.style.display = "";
+                visibleCount++;
+            } else {
+                row.style.display = "none";
+            }
+        });
+
+        if (countBadge) {
+            countBadge.textContent = visibleCount + " systems";
+        }
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener("input", applyTableFilters);
+    }
+
+    filterButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            filterButtons.forEach(function (b) { b.classList.remove("active"); });
+            btn.classList.add("active");
+            currentFilter = btn.getAttribute("data-filter") || "all";
+            applyTableFilters();
+        });
+    });
+});
+</script>
+{% endblock %}

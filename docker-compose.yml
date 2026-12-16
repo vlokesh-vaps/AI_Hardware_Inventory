@@ -1,0 +1,17 @@
+services:
+  aiinv:
+    build: .
+    container_name: aiinv-dashboard
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5010:5010"
+    env_file:
+      - .env
+    environment:
+      - HOST=0.0.0.0
+      - PORT=5010
+      - APP_PREFIX=/aiinv
+    volumes:
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs

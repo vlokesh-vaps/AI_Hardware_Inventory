@@ -160,7 +160,8 @@
         isPolling = true;
 
         try {
-            const url = `/api/monitoring/${encodeURIComponent(instance)}/current${bypassCache ? '?refresh=1' : ''}`;
+            const basePath = window.APP_BASE_PATH || '';
+            const url = `${basePath}/api/monitoring/${encodeURIComponent(instance)}/current${bypassCache ? '?refresh=1' : ''}`;
             const res = await fetch(url);
             const data = await res.json();
 
@@ -385,7 +386,8 @@
 
     async function fetchHistory(instance, metric) {
         try {
-            const url = `/api/monitoring/${encodeURIComponent(instance)}/history?metric=${metric}&range=${currentRange}`;
+            const basePath = window.APP_BASE_PATH || '';
+            const url = `${basePath}/api/monitoring/${encodeURIComponent(instance)}/history?metric=${metric}&range=${currentRange}`;
             const res = await fetch(url);
             if (!res.ok) return [];
             const data = await res.json();

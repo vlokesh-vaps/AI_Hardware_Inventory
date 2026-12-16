@@ -6,16 +6,10 @@ Provides web UI routes, REST API endpoints, and centralized request handling.
 from pathlib import Path
 import time
 from datetime import datetime
-from flask import (
-    Flask,
-    render_template,
-    request,
-    redirect,
-    url_for,
-    flash,
-    jsonify,
-    abort
-)
+from flask import (    Flask,    render_template,    request,    redirect,
+    url_for,    flash,    jsonify,    abort)
+from werkzeug.middleware.dispatcher import DispatcherMiddleware
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.utils import secure_filename
 
 from config import (
@@ -23,6 +17,9 @@ from config import (
     MAX_CONTENT_LENGTH,
     ALLOWED_EXTENSIONS,
     UPLOADS_DIR,
+    HOST,
+    PORT,
+    APP_PREFIX,
     app_logger,
     monitoring_logger,
     predictive_logger,
@@ -36,7 +33,7 @@ from services.predictive_service import PredictiveService
 from services.ai_insight_service import AIInsightService
 from services.prometheus_client import PrometheusClientError
 
-def create_app() -> Flask:
+def create_app(app_prefix: str = APP_PREFIX) -> Flask:
     """Application factory for Flask app."""
     app = Flask(__name__)
     app.config["SECRET_KEY"] = SECRET_KEY
@@ -128,6 +125,73 @@ def create_app() -> Flask:
                 at_risk_systems=[]
             )
 
+    @app.route("/inventory")
+    def inventory_page():
+        """Asset inventory listing."""
+        assets = inventory_service.get_assets()
+        monitoring_map = {}
+        try:
+            targets = monitoring_service.get_targets()
+            for asset_item in assets:
+                computer_name = asset_item.get("asset", {}).get("computer_name")
+                target = monitoring_service.link_asset_to_target(asset_item, targets)
+                if computer_name and target:
+                    monitoring_map[computer_name] = target
+        except Exception as e:
+            monitoring_logger.warning(f"Failed to load monitoring map for asset inventory: {e}")
+
+        return render_template(
+            "inventory.html",
+            assets=assets,
+            monitoring_map=monitoring_map
+        )
+
+    @app.route("/computers", methods=["GET"])
+    @app.route("/computers/mapping", methods=["GET"])
+    def computers_page():
+        """Dedicated Computer-to-User mapping page."""
+        assets = inventory_service.get_assets()
+        mappings = inventory_service.get_user_mappings()
+        selected_computer = request.args.get("computer", "").strip()
+
+        assigned_count = sum(1 for a in assets if a.get("user_mapping"))
+        total_count = len(assets)
+        unassigned_count = max(0, total_count - assigned_count)
+
+        return render_template(
+            "computers.html",
+            assets=assets,
+            mappings=mappings,
+            selected_computer=selected_computer,
+            total_count=total_count,
+            assigned_count=assigned_count,
+            unassigned_count=unassigned_count
+        )
+
+    @app.route("/computers/mapping", methods=["POST"])
+    def computer_mapping_submit():
+        """Handles form submission to map a computer to a user name."""
+        computer_name = request.form.get("computer_name", "").strip()
+        user_name = request.form.get("user_name", "").strip()
+        department = request.form.get("department", "").strip()
+        notes = request.form.get("notes", "").strip()
+
+        ok, msg, _ = inventory_service.save_computer_user_mapping(
+            computer_name=computer_name,
+            user_name=user_name,
+            department=department,
+            notes=notes
+        )
+        flash(msg, "success" if ok else "error")
+        return redirect(url_for("computers_page"))
+
+    @app.route("/computers/unassign/<path:computer_name>", methods=["POST"])
+    def computer_unassign_submit(computer_name: str):
+        """Removes user assignment for a computer."""
+        ok, msg = inventory_service.delete_computer_user_mapping(computer_name)
+        flash(msg, "success" if ok else "warning")
+        return redirect(url_for("computers_page"))
+
     @app.route("/pc/<computer_name>")
     def pc_details(computer_name: str):
         """Detailed specification and health page for an individual PC."""
@@ -138,6 +202,7 @@ def create_app() -> Flask:
 
         history = inventory_service.get_snapshot_history(computer_name)
         health = asset_data.get("health", {})
+        user_mapping = inventory_service.get_mapping_for_computer(computer_name)
 
         # Find matching monitoring target if available
         monitoring_target = None
@@ -168,7 +233,8 @@ def create_app() -> Flask:
             software_count=asset_data.get("software_count", len(asset_data.get("installed_software", []))),
             health=health,
             history=history,
-            monitoring_target=monitoring_target
+            monitoring_target=monitoring_target,
+            user_mapping=user_mapping
         )
 
     @app.route("/monitoring")
@@ -490,6 +556,47 @@ def create_app() -> Flask:
         history = inventory_service.get_snapshot_history(computer_name)
         return jsonify({"asset": asset, "history": history})
 
+    @app.route("/api/computers/mappings", methods=["GET"])
+    def api_computer_mappings_list():
+        """Returns all computer-to-user mappings."""
+        mappings = inventory_service.get_user_mappings()
+        return jsonify({"count": len(mappings), "mappings": mappings})
+
+    @app.route("/api/computers/mappings/<path:computer_name>", methods=["GET"])
+    def api_computer_mapping_detail(computer_name: str):
+        """Returns the user mapping for a specific computer."""
+        mapping = inventory_service.get_mapping_for_computer(computer_name)
+        if not mapping:
+            return jsonify({"error": f"No user mapping found for '{computer_name}'"}), 404
+        return jsonify({"mapping": mapping})
+
+    @app.route("/api/computers/mappings", methods=["POST"])
+    def api_computer_mapping_save():
+        """Creates or updates a computer-to-user mapping via JSON payload."""
+        payload = request.get_json(silent=True) or {}
+        computer_name = str(payload.get("computer_name", "")).strip()
+        user_name = str(payload.get("user_name", "")).strip()
+        department = str(payload.get("department", "")).strip()
+        notes = str(payload.get("notes", "")).strip()
+
+        ok, msg, mapping = inventory_service.save_computer_user_mapping(
+            computer_name=computer_name,
+            user_name=user_name,
+            department=department,
+            notes=notes
+        )
+        if not ok:
+            return jsonify({"success": False, "error": msg}), 400
+        return jsonify({"success": True, "message": msg, "mapping": mapping}), 200
+
+    @app.route("/api/computers/mappings/<path:computer_name>", methods=["DELETE"])
+    def api_computer_mapping_delete(computer_name: str):
+        """Deletes the user mapping for a specific computer."""
+        ok, msg = inventory_service.delete_computer_user_mapping(computer_name)
+        if not ok:
+            return jsonify({"success": False, "error": msg}), 404
+        return jsonify({"success": True, "message": msg}), 200
+
     @app.route("/api/changes", methods=["GET"])
     def api_changes():
         """Returns JSON list of hardware changes with optional query filters."""
@@ -720,7 +827,10 @@ def create_app() -> Flask:
         try:
             payload = request.get_json(silent=True) or {}
             question = payload.get("question", "").strip()
-            system_filter = payload.get("system", "").strip() or None
+            system_value = payload.get("system")
+            if system_value is not None and not isinstance(system_value, str):
+                return jsonify({"error": "'system' must be a string or null"}), 400
+            system_filter = (system_value or "").strip() or None
 
             if not question:
                 return jsonify({"error": "Question parameter is required"}), 400
@@ -740,7 +850,10 @@ def create_app() -> Flask:
         try:
             payload = request.get_json(silent=True) or {}
             messages = payload.get("messages", [])
-            system_filter = payload.get("system", "").strip() or None
+            system_value = payload.get("system")
+            if system_value is not None and not isinstance(system_value, str):
+                return jsonify({"error": "'system' must be a string or null"}), 400
+            system_filter = (system_value or "").strip() or None
 
             if not messages or not isinstance(messages, list):
                 return jsonify({"error": "A valid non-empty 'messages' list is required.", "code": "INVALID_MESSAGES"}), 400
@@ -774,9 +887,21 @@ def create_app() -> Flask:
             return jsonify({"error": "Internal server error", "status_code": 500}), 500
         return "Internal Server Error", 500
 
+    proxied_wsgi = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    normalized_prefix = (app_prefix or "").strip()
+    if normalized_prefix and not normalized_prefix.startswith("/"):
+        normalized_prefix = f"/{normalized_prefix}"
+    normalized_prefix = normalized_prefix.rstrip("/")
+
+    if normalized_prefix:
+        # Serve at both root (/) and the configured subpath (e.g. /aiinv/)
+        app.wsgi_app = DispatcherMiddleware(proxied_wsgi, {normalized_prefix: proxied_wsgi})
+    else:
+        app.wsgi_app = proxied_wsgi
+
     return app
 
 if __name__ == "__main__":
     application = create_app()
-    app_logger.info("Starting Hardware Inventory web server on http://127.0.0.1:5000")
-    application.run(host="0.0.0.0", port=5000, debug=DEBUG)
+    app_logger.info(f"Starting Hardware Inventory web server on http://{HOST}:{PORT} (prefix: {APP_PREFIX or '/'})")
+    application.run(host=HOST, port=PORT, debug=DEBUG)
